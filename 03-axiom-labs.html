@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AXIOM — Agent Orchestration Platform</title>
+<meta name="description" content="AXIOM은 여러 에이전트를 하나의 파이프라인으로 묶는 가상의 AI 플랫폼입니다. 캔버스 네트워크, 벤토 그리드 틸트, 실제로 실행되는 데모로 구성한 포트폴리오 예시입니다.">
+<meta name="theme-color" content="#05070a">
+<style>
+/* =========================================================
+   AXIOM — Agent Orchestration Platform
+   ========================================================= */
+:root{
+  --bg:#05070a;
+  --bg-2:#080c11;
+  --panel:#0c1218;
+  --panel-2:#101821;
+  --line:rgba(140,170,190,.14);
+  --line-2:rgba(140,170,190,.07);
+  --ink:#e9eef2;
+  --muted:#8595a3;
+  --mint:#7df2c3;
+  --mint-2:#38d79f;
+  --blue:#7c9cff;
+  --amber:#ffcf70;
+  --red:#ff7a6b;
+
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,"Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Noto Sans Mono CJK KR",monospace;
+
+  --pad:clamp(20px,4.4vw,72px);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{
+  margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;word-break:keep-all;overflow-wrap:break-word;
+}
+img,svg,canvas{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+h1,h2,h3,p,ul,li,pre,figure{margin:0;padding:0}
+ul{list-style:none}
+::selection{background:var(--mint);color:#04140e}
+:focus-visible{outline:2px solid var(--mint);outline-offset:4px}
+.mono{font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.skip{position:fixed;left:12px;top:-60px;z-index:300;background:var(--mint);color:#04140e;padding:10px 16px;font-size:12px}
+.skip:focus{top:12px}
+
+/* ---------- 배경 ---------- */
+.field{position:fixed;inset:0;width:100%;height:100%;z-index:0;opacity:.85;pointer-events:auto;touch-action:none}
+.grid-bg{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:linear-gradient(var(--line-2) 1px,transparent 1px),linear-gradient(90deg,var(--line-2) 1px,transparent 1px);
+  background-size:72px 72px;
+  mask-image:radial-gradient(120% 90% at 50% 0%,#000 20%,transparent 78%);
+  -webkit-mask-image:radial-gradient(120% 90% at 50% 0%,#000 20%,transparent 78%);
+}
+.glow{
+  position:fixed;left:0;top:0;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;
+  z-index:1;pointer-events:none;opacity:0;transition:opacity .6s;
+  background:radial-gradient(closest-side,rgba(125,242,195,.11),rgba(124,156,255,.07) 55%,transparent 72%);
+  mix-blend-mode:screen;
+}
+.glow.is-on{opacity:1}
+main{position:relative;z-index:2}
+
+/* ---------- 헤더 ---------- */
+.hdr{
+  position:fixed;left:0;top:0;right:0;z-index:120;display:flex;align-items:center;justify-content:space-between;
+  gap:16px;padding:16px var(--pad);backdrop-filter:blur(14px);
+  background:linear-gradient(180deg,rgba(5,7,10,.85),rgba(5,7,10,.35));
+  border-bottom:1px solid transparent;transition:border-color .4s,background .4s;
+}
+.hdr.is-scrolled{border-bottom-color:var(--line-2);background:rgba(5,7,10,.8)}
+.brand{display:flex;align-items:center;gap:9px;font-family:var(--mono);font-size:13px;letter-spacing:.28em;font-weight:600}
+.brand__mark{display:grid;grid-template-columns:repeat(3,3px);gap:3px;align-items:end;height:14px}
+.brand__mark i{display:block;width:3px;background:var(--mint);border-radius:1px}
+.brand__mark i:nth-child(1){height:7px}
+.brand__mark i:nth-child(2){height:14px}
+.brand__mark i:nth-child(3){height:10px}
+.nav{display:flex;gap:clamp(14px,2.4vw,32px);font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.nav a{transition:color .3s}
+.nav a:hover{color:var(--ink)}
+.hdr__cta{
+  display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;
+  text-transform:uppercase;border:1px solid rgba(125,242,195,.35);color:var(--mint);border-radius:999px;padding:8px 14px;
+  transition:background .3s,color .3s,border-color .3s;
+}
+.hdr__cta:hover{background:var(--mint);color:#04140e;border-color:var(--mint)}
+
+/* ---------- 버튼 ---------- */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;
+  border-radius:999px;padding:14px 22px;border:1px solid var(--line);transition:transform .3s var(--ease),background .3s,color .3s,border-color .3s;
+  will-change:transform;
+}
+.btn i{font-style:normal;transition:transform .3s var(--ease)}
+.btn--primary{background:var(--mint);color:#04140e;border-color:var(--mint);font-weight:600}
+.btn--primary:hover{background:#a4ffd9}
+.btn--primary:hover i{transform:translate(3px,-3px)}
+.btn--ghost{color:var(--ink);background:rgba(255,255,255,.02)}
+.btn--ghost:hover{background:rgba(255,255,255,.07)}
+.btn--sm{padding:9px 16px;font-size:10px}
+
+/* ---------- HERO ---------- */
+.hero{
+  min-height:100svh;display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(24px,4vw,60px);
+  align-items:center;padding:clamp(110px,16vh,180px) var(--pad) clamp(50px,8vh,90px);
+  position:relative;
+}
+.hero__badge{
+  grid-column:1;display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10px;letter-spacing:.14em;
+  color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:6px 12px;width:max-content;margin-bottom:6px;
+}
+.hero__badge i{width:5px;height:5px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 3px rgba(125,242,195,.15)}
+.hero__title{
+  grid-column:1;font-weight:600;font-size:clamp(2.4rem,6vw,5.4rem);line-height:1.02;letter-spacing:-.045em;
+}
+.hero__title .ln{display:block}
+.hero__title em{font-style:normal;color:var(--mint);position:relative}
+.hero__title em::after{
+  content:"";position:absolute;left:0;right:0;bottom:.06em;height:.06em;background:var(--mint);opacity:.35;
+  transform:scaleX(0);transform-origin:left;animation:uline 1.2s var(--ease) .6s forwards;
+}
+@keyframes uline{to{transform:scaleX(1)}}
+.hero__lead{grid-column:1;max-width:44ch;color:#b9c6d1;font-size:clamp(14px,1.15vw,16.5px);line-height:1.8;margin-top:4px}
+.hero__acts{grid-column:1;display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.hero__stats{grid-column:1;display:flex;gap:clamp(18px,3vw,44px);margin-top:14px;padding-top:18px;border-top:1px solid var(--line-2)}
+.hero__stats b{display:block;font-family:var(--mono);font-size:clamp(17px,1.8vw,22px);letter-spacing:-.01em;color:var(--ink)}
+.hero__stats span{font-family:var(--mono);font-size:8.5px;letter-spacing:.18em;color:var(--muted)}
+
+.hero__panel{
+  grid-column:2;grid-row:1 / span 6;align-self:center;
+  background:linear-gradient(180deg,rgba(16,24,33,.92),rgba(9,14,19,.92));
+  border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  box-shadow:0 40px 90px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.04);
+  transform:perspective(1200px) rotateY(-7deg) rotateX(3deg);
+  transition:transform .8s var(--ease);
+}
+.hero__panel:hover{transform:perspective(1200px) rotateY(-2deg) rotateX(1deg)}
+.panel__bar{display:flex;align-items:center;gap:6px;padding:11px 14px;border-bottom:1px solid var(--line-2);background:rgba(255,255,255,.02)}
+.panel__bar span{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.15)}
+.panel__bar em{margin-left:8px;font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;color:var(--muted);font-style:normal}
+.panel__rows{padding:14px}
+.prow{display:grid;grid-template-columns:12px 1fr auto;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line-2);font-family:var(--mono);font-size:11px}
+.prow span{color:#c8d3dc}
+.prow em{font-style:normal;font-size:9.5px;color:var(--muted);letter-spacing:.06em}
+.dot{width:7px;height:7px;border-radius:50%;display:block}
+.dot--run{background:var(--blue);animation:pulse 1.6s infinite}
+.dot--ok{background:var(--mint)}
+.dot--wait{background:var(--amber);animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 currentColor}50%{opacity:.55}}
+.panel__spark{padding-top:14px}
+.panel__spark svg{width:100%;height:60px;overflow:visible}
+.spark{fill:none;stroke:var(--mint);stroke-width:1.6;stroke-dasharray:520;stroke-dashoffset:520;animation:draw 2.6s var(--ease) .4s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+/* ---------- 로고 스트립 ---------- */
+.logos{overflow:hidden;border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2);background:rgba(8,12,17,.6);padding:16px 0;position:relative;z-index:2}
+.logos__track{display:flex;width:max-content;align-items:center;gap:0;will-change:transform}
+.logos__track span{font-family:var(--mono);font-size:11px;letter-spacing:.26em;color:rgba(233,238,242,.42);padding:0 26px;white-space:nowrap}
+.logos__track i{color:rgba(125,242,195,.35);font-size:7px}
+
+/* ---------- 섹션 공통 ---------- */
+.sec-head{max-width:900px;margin-bottom:clamp(30px,6vh,64px)}
+.sec-head h2,.demo__head h2,.tour__left h2,.cta__t{
+  font-weight:600;font-size:clamp(1.9rem,4.6vw,3.9rem);line-height:1.06;letter-spacing:-.045em;margin:12px 0 14px;
+}
+.sec-head__lead,.demo__head p{color:#a8b6c1;font-size:14.5px;max-width:52ch;line-height:1.8}
+
+/* ---------- BENTO ---------- */
+.bento{padding:clamp(70px,12vh,150px) var(--pad);position:relative}
+.bento__grid{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(10px,1.4vw,18px)}
+.card{
+  position:relative;background:linear-gradient(170deg,rgba(18,26,35,.9),rgba(9,13,18,.9));
+  border:1px solid var(--line);border-radius:14px;padding:clamp(14px,1.6vw,22px);
+  display:flex;flex-direction:column;gap:14px;min-height:210px;
+  transition:border-color .4s,transform .4s var(--ease),box-shadow .4s;transform-style:preserve-3d;will-change:transform;
+}
+.card::before{
+  content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;opacity:0;transition:opacity .4s;
+  background:radial-gradient(340px 220px at var(--mx,50%) var(--my,0%),rgba(125,242,195,.13),transparent 70%);
+}
+.card:hover{border-color:rgba(125,242,195,.32)}
+.card:hover::before{opacity:1}
+.card--wide{grid-column:span 2}
+.card--graph{grid-column:span 3;min-height:230px}
+.card header .mono{display:block;margin-bottom:6px}
+.card h3{font-size:clamp(15px,1.3vw,18px);font-weight:500;letter-spacing:-.01em}
+.card__foot{margin-top:auto;font-family:var(--mono);font-size:9px;letter-spacing:.08em;color:var(--muted);line-height:1.7}
+
+.trace{display:flex;flex-direction:column;gap:9px}
+.trace__row{display:grid;grid-template-columns:22px 1fr 2.2fr auto;align-items:center;gap:10px;font-family:var(--mono);font-size:10px}
+.trace__row span{color:var(--muted)}
+.trace__row b{color:#c9d5de;font-weight:400}
+.trace__row i{display:block;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--mint),rgba(125,242,195,.15));width:var(--w);opacity:.85}
+.trace__row em{font-style:normal;color:var(--muted);font-size:9.5px}
+.trace__row--fail i{background:linear-gradient(90deg,var(--red),rgba(255,122,107,.15))}
+.trace__row--fail b{color:var(--red)}
+
+.ring{position:relative;width:132px;height:132px;margin:0 auto}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring__bg{fill:none;stroke:rgba(255,255,255,.08);stroke-width:8}
+.ring__fg{fill:none;stroke:var(--mint);stroke-width:8;stroke-linecap:round;stroke-dasharray:302;stroke-dashoffset:302;transition:stroke-dashoffset 1.6s var(--ease)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--mono);font-size:20px;letter-spacing:-.02em}
+
+.checks{display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:#c2ced7}
+.checks li{display:flex;gap:8px;align-items:center}
+.checks i{font-style:normal;font-family:var(--mono);font-size:10px;width:16px;height:16px;display:grid;place-items:center;border-radius:50%;background:rgba(125,242,195,.14);color:var(--mint)}
+.checks li:last-child i{background:rgba(255,122,107,.15);color:var(--red)}
+
+.code{background:rgba(4,7,10,.72);border:1px solid var(--line-2);border-radius:10px;padding:14px;overflow:auto;font-family:var(--mono);font-size:11px;line-height:1.75;color:#c7d4de}
+.code .c1{color:#8ab4ff}
+.code .c2{color:#a8e6b6}
+.code .c3{color:var(--mint)}
+
+.mini-graph{position:relative;flex:0 0 auto;height:clamp(170px,22vh,230px);touch-action:none;cursor:grab}
+.mini-graph:active{cursor:grabbing}
+.mini-graph canvas{display:block;width:100%;height:100%}
+
+/* ---------- LIVE DEMO ---------- */
+.demo{padding:clamp(60px,10vh,130px) var(--pad);border-top:1px solid var(--line-2)}
+.demo__head{max-width:820px;margin-bottom:clamp(22px,4vh,40px)}
+.console{
+  border:1px solid var(--line);border-radius:16px;overflow:hidden;
+  background:linear-gradient(180deg,rgba(12,18,24,.96),rgba(7,10,14,.96));
+  box-shadow:0 40px 90px rgba(0,0,0,.5);
+}
+.console__bar{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line-2);background:rgba(255,255,255,.02)}
+.console__dots{display:flex;gap:5px}
+.console__dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.14)}
+.console__bar em{font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--muted)}
+.console__state{margin-left:auto;font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+.console__state.is-run{color:var(--amber);border-color:rgba(255,207,112,.4)}
+.console__state.is-done{color:var(--mint);border-color:rgba(125,242,195,.4)}
+
+.console__steps{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line-2)}
+.cstep{position:relative;padding:14px 16px;background:rgba(9,14,19,.9);display:flex;flex-direction:column;gap:4px;transition:background .4s}
+.cstep i{width:40px;height:2px;background:rgba(255,255,255,.14);border-radius:2px;margin-bottom:6px;position:relative;overflow:hidden}
+.cstep i::after{content:"";position:absolute;inset:0;background:var(--mint);transform:scaleX(0);transform-origin:left;transition:transform .5s var(--ease)}
+.cstep b{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:500}
+.cstep span{font-size:11.5px;color:#8fa0ad}
+.cstep.is-run i::after{transform:scaleX(1);animation:fillBar 1s linear}
+.cstep.is-run b{color:var(--amber)}
+.cstep.is-done i::after{transform:scaleX(1)}
+.cstep.is-done b{color:var(--mint)}
+.cstep.is-done{background:rgba(125,242,195,.05)}
+@keyframes fillBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+.console__log{
+  margin:0;padding:18px 16px;min-height:260px;max-height:320px;overflow:auto;
+  font-family:var(--mono);font-size:11.5px;line-height:1.85;color:#a9bcc9;white-space:pre-wrap;
+  background:repeating-linear-gradient(180deg,rgba(255,255,255,.012) 0 1px,transparent 1px 26px);
+}
+.console__log .ok{color:var(--mint)}
+.console__log .warn{color:var(--amber)}
+.console__log .dim{color:#5c6d7a}
+.console__log .cur{display:inline-block;width:7px;height:13px;background:var(--mint);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.console__foot{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid var(--line-2)}
+.meter{flex:1;height:3px;background:rgba(255,255,255,.09);border-radius:2px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--mint-2),var(--mint));transition:width .35s linear}
+.console__foot .mono{font-size:9.5px;letter-spacing:.12em}
+
+/* ---------- TOUR ---------- */
+.tour{padding:clamp(60px,10vh,130px) var(--pad);border-top:1px solid var(--line-2);display:grid;grid-template-columns:.8fr 1.2fr;gap:clamp(24px,5vw,80px);align-items:start}
+.tour__left{position:sticky;top:110px}
+.tour__left h2{margin-top:12px}
+.tour__bar{width:120px;height:2px;background:rgba(255,255,255,.12);margin:24px 0 10px;overflow:hidden}
+.tour__bar i{display:block;height:100%;width:33%;background:var(--mint);transition:width .5s var(--ease)}
+.tour__now{font-family:var(--mono);font-size:10px;letter-spacing:.16em;color:var(--muted)}
+.tour__now span{color:var(--mint)}
+.tour__right{display:flex;flex-direction:column;gap:clamp(12px,2vw,20px)}
+.step{
+  position:relative;padding:clamp(18px,2.2vw,30px);border:1px solid var(--line-2);border-radius:14px;
+  transition:border-color .5s,background .5s,transform .6s var(--ease);opacity:.55;
+}
+.step.is-active{opacity:1;border-color:rgba(125,242,195,.35);background:rgba(125,242,195,.035);transform:translateX(6px)}
+.step__n{font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--mint)}
+.step h3{font-weight:600;font-size:clamp(18px,2vw,24px);letter-spacing:-.03em;margin:8px 0 8px}
+.step p{color:#a8b6c1;font-size:13.8px;line-height:1.8;max-width:46ch}
+.step ul{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.step li{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:#9fb0bc;border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+
+[data-reveal]{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease),transform .8s var(--ease)}
+[data-reveal].is-in{opacity:1;transform:none}
+.step[data-reveal].is-in{opacity:.55}
+.step[data-reveal].is-in.is-active{opacity:1}
+
+/* ---------- CTA ---------- */
+.cta{padding:clamp(70px,13vh,160px) var(--pad) 26px;border-top:1px solid var(--line-2)}
+.cta__t em{font-style:normal;color:var(--mint)}
+.cta__acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:clamp(50px,9vh,110px);padding-top:16px;border-top:1px solid var(--line-2);font-family:var(--mono);font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+
+/* ---------- responsive ---------- */
+@media (max-width:1080px){
+  .hero{grid-template-columns:1fr;align-items:start;padding-top:104px}
+  .hero__panel{grid-column:1;grid-row:auto;margin-top:22px;transform:none}
+  .bento__grid{grid-template-columns:repeat(2,1fr)}
+  .card--wide,.card--graph{grid-column:span 2}
+  .tour{grid-template-columns:1fr}
+  .tour__left{position:static}
+}
+@media (max-width:680px){
+  .nav{display:none}
+  .hdr__cta{padding:7px 11px;font-size:9px}
+  .hero{padding-top:96px;gap:18px}
+  .hero__title{font-size:clamp(2.2rem,10.6vw,3.2rem)}
+  .hero__stats{gap:16px;justify-content:space-between}
+  .bento__grid{grid-template-columns:1fr}
+  .card--wide{grid-column:span 1}
+  .console__steps{grid-template-columns:1fr 1fr}
+  .console__log{min-height:220px;font-size:10.5px}
+  .card{min-height:auto}
+  .foot{font-size:8.5px}
+}
+@media (prefers-reduced-motion:reduce){
+  .spark,.dot,.cstep i::after,.hero__title em::after{animation:none!important}
+  .spark{stroke-dashoffset:0}
+  [data-reveal]{opacity:1!important;transform:none!important}
+}
+
+</style>
+<!-- 배포용 단일 파일: 외부 CSS/JS/폰트/CDN 의존성 없음. 파일 하나로 오프라인 동작. -->
+</head>
+<body>
+<a class="skip" href="#main">본문으로</a>
+
+<canvas class="field" id="field" aria-hidden="true"></canvas>
+<div class="glow" id="glow" aria-hidden="true"></div>
+<div class="grid-bg" aria-hidden="true"></div>
+
+<header class="hdr" id="hdr">
+  <a class="brand" href="#top" data-magnetic="0.2">
+    <span class="brand__mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span>AXIOM</span>
+  </a>
+  <nav class="nav" aria-label="주요">
+    <a href="#bento">Product</a>
+    <a href="#demo">Demo</a>
+    <a href="#tour">How it works</a>
+  </nav>
+  <a class="hdr__cta" href="#demo" data-magnetic="0.25">Start free <i aria-hidden="true">→</i></a>
+</header>
+
+<main id="main">
+
+  <!-- ============ HERO ============ -->
+  <section class="hero" id="top">
+    <div class="hero__badge"><i></i> V3.2 — 멀티 에이전트 오케스트레이션</div>
+    <h1 class="hero__title">
+      <span class="ln">여러 에이전트를</span>
+      <span class="ln"><em>하나의 흐름</em>으로.</span>
+    </h1>
+    <p class="hero__lead">
+      프롬프트를 던지는 시대는 끝났습니다. AXIOM은 조사·검증·작성 에이전트를
+      파이프라인으로 묶고, 실패한 단계만 다시 돌립니다.
+    </p>
+    <div class="hero__acts">
+      <button class="btn btn--primary" type="button" data-magnetic="0.3" data-scroll="#demo">
+        <span>데모 실행하기</span><i aria-hidden="true">↗</i>
+      </button>
+      <a class="btn btn--ghost" href="#bento" data-magnetic="0.2">기능 보기</a>
+    </div>
+
+    <div class="hero__stats" aria-label="플랫폼 지표">
+      <div><b data-count="9998" data-div="100" data-suffix="%">0</b><span>UPTIME</span></div>
+      <div><b data-count="42" data-suffix="ms">0</b><span>P50 LATENCY</span></div>
+      <div><b data-count="12400" data-suffix="+">0</b><span>AGENTS RUN</span></div>
+    </div>
+
+    <div class="hero__panel" aria-hidden="true">
+      <div class="panel__bar"><span></span><span></span><span></span><em>axiom run --pipeline research</em></div>
+      <div class="panel__rows">
+        <div class="prow"><i class="dot dot--run"></i><span>planner</span><em>3 tasks</em></div>
+        <div class="prow"><i class="dot dot--ok"></i><span>retriever</span><em>412 docs</em></div>
+        <div class="prow"><i class="dot dot--ok"></i><span>validator</span><em>98.1%</em></div>
+        <div class="prow"><i class="dot dot--wait"></i><span>writer</span><em>streaming…</em></div>
+        <div class="panel__spark"><svg viewBox="0 0 300 60" preserveAspectRatio="none"><path class="spark" d="M0 48 L30 44 L60 46 L90 34 L120 38 L150 22 L180 28 L210 16 L240 20 L270 8 L300 12"/></svg></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MARQUEE ============ -->
+  <div class="logos" aria-hidden="true">
+    <div class="logos__track" id="logosTrack">
+      <span>STACKMAIL</span><i>◆</i><span>NORDWAVE</span><i>◆</i><span>PIXELFORGE</span><i>◆</i><span>KANBAN.IO</span><i>◆</i><span>LOOPWORKS</span><i>◆</i>
+      <span>STACKMAIL</span><i>◆</i><span>NORDWAVE</span><i>◆</i><span>PIXELFORGE</span><i>◆</i><span>KANBAN.IO</span><i>◆</i><span>LOOPWORKS</span><i>◆</i>
+    </div>
+  </div>
+
+  <!-- ============ BENTO ============ -->
+  <section class="bento" id="bento">
+    <div class="sec-head">
+      <p class="mono">01 — PRODUCT</p>
+      <h2>파이프라인의 모든 순간을<br>관찰 가능하게</h2>
+      <p class="sec-head__lead">각 단계의 입력·출력·비용·실패 이유가 남습니다. 재시도는 실패한 노드에서만.</p>
+    </div>
+
+    <div class="bento__grid" id="bentoGrid">
+      <article class="card card--wide" data-reveal>
+        <header><span class="mono">TRACE</span><h3>단계별 실행 추적</h3></header>
+        <div class="trace" aria-hidden="true">
+          <div class="trace__row"><span>01</span><b>plan</b><i style="--w:28%"></i><em>0.4s</em></div>
+          <div class="trace__row"><span>02</span><b>retrieve</b><i style="--w:64%"></i><em>1.2s</em></div>
+          <div class="trace__row"><span>03</span><b>validate</b><i style="--w:42%"></i><em>0.7s</em></div>
+          <div class="trace__row trace__row--fail"><span>04</span><b>retry · validate</b><i style="--w:31%"></i><em>0.5s</em></div>
+          <div class="trace__row"><span>05</span><b>write</b><i style="--w:88%"></i><em>2.1s</em></div>
+        </div>
+      </article>
+
+      <article class="card" data-reveal>
+        <header><span class="mono">COST</span><h3>토큰 예산</h3></header>
+        <div class="ring" data-ring="72">
+          <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="48" class="ring__bg"/><circle cx="60" cy="60" r="48" class="ring__fg" id="ringFg"/></svg>
+          <b>72%</b>
+        </div>
+        <p class="card__foot">월 예산의 72% 사용 · 에이전트별 분해 가능</p>
+      </article>
+
+      <article class="card" data-reveal>
+        <header><span class="mono">GUARD</span><h3>검증 게이트</h3></header>
+        <ul class="checks">
+          <li><i>✓</i>출처 3개 이상</li>
+          <li><i>✓</i>인용 누락 0건</li>
+          <li><i>✕</i>수치 재확인 필요</li>
+        </ul>
+        <p class="card__foot">통과하지 못하면 다음 노드로 넘기지 않습니다.</p>
+      </article>
+
+      <article class="card" data-reveal>
+        <header><span class="mono">SDK</span><h3>3줄로 붙이기</h3></header>
+        <pre class="code"><code><span class="c1">import</span> { axiom } <span class="c1">from</span> <span class="c2">"@axiom/sdk"</span>;
+
+<span class="c1">const</span> run = <span class="c1">await</span> axiom.<span class="c3">run</span>({
+  pipeline: <span class="c2">"research"</span>,
+  input: { topic: <span class="c2">"demo"</span> }
+});</code></pre>
+        <p class="card__foot">REST · Python · Node · MCP</p>
+      </article>
+
+      <article class="card card--graph" data-reveal>
+        <header><span class="mono">GRAPH</span><h3>에이전트 지도</h3></header>
+        <div class="mini-graph" id="graphWrap">
+          <canvas id="graph" role="img" aria-label="에이전트 지도. 노드를 끌어 옮길 수 있습니다."></canvas>
+        </div>
+        <p class="card__foot">노드를 직접 끌어 보세요 · 놓으면 제자리로 돌아옵니다</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ LIVE DEMO ============ -->
+  <section class="demo" id="demo">
+    <div class="demo__head">
+      <p class="mono">02 — LIVE DEMO</p>
+      <h2>눌러보세요.<br>정말 돌아갑니다.</h2>
+      <p>조사 → 검증 → 작성 3단계 파이프라인을 브라우저에서 그대로 실행합니다. 서버는 없고, 이 페이지 안의 JS가 로그를 흘려보냅니다.</p>
+    </div>
+
+    <div class="console" id="console">
+      <div class="console__bar">
+        <span class="console__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <em>axiom · pipeline/research</em>
+        <span class="console__state" id="runState">IDLE</span>
+      </div>
+      <div class="console__steps" role="list" aria-label="파이프라인 단계">
+        <div class="cstep" data-step="0" role="listitem"><i></i><b>PLAN</b><span>작업 분해</span></div>
+        <div class="cstep" data-step="1" role="listitem"><i></i><b>RETRIEVE</b><span>문서 수집</span></div>
+        <div class="cstep" data-step="2" role="listitem"><i></i><b>VALIDATE</b><span>사실 검증</span></div>
+        <div class="cstep" data-step="3" role="listitem"><i></i><b>WRITE</b><span>초안 작성</span></div>
+      </div>
+      <pre class="console__log" id="log" aria-live="polite"></pre>
+      <div class="console__foot">
+        <div class="meter"><i id="meterFill"></i></div>
+        <button class="btn btn--primary btn--sm" type="button" id="runBtn">▶ 실행</button>
+        <span class="mono" id="elapsed">0.0s</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TOUR ============ -->
+  <section class="tour" id="tour">
+    <div class="tour__left">
+      <p class="mono">03 — HOW IT WORKS</p>
+      <h2>세 단계면<br>충분합니다</h2>
+      <div class="tour__bar"><i id="tourBar"></i></div>
+      <p class="tour__now"><span id="tourNum">01</span> / 03</p>
+    </div>
+    <div class="tour__right" id="tourSteps">
+      <article class="step is-active" data-step="0" data-reveal>
+        <span class="step__n">01</span>
+        <h3>연결한다</h3>
+        <p>모델·도구·데이터를 노드로 놓습니다. 같은 노드는 여러 파이프라인에서 재사용됩니다.</p>
+        <ul><li>모델 교체는 한 줄</li><li>도구는 MCP로 연결</li></ul>
+      </article>
+      <article class="step" data-step="1" data-reveal>
+        <span class="step__n">02</span>
+        <h3>관찰한다</h3>
+        <p>모든 실행은 추적으로 남습니다. 어느 노드가 느렸고, 어디서 환각이 났는지 초 단위로 확인합니다.</p>
+        <ul><li>단계별 토큰·비용</li><li>실패 지점 재실행</li></ul>
+      </article>
+      <article class="step" data-step="2" data-reveal>
+        <span class="step__n">03</span>
+        <h3>개선한다</h3>
+        <p>프롬프트 A/B, 모델 교체, 재시도 정책을 실험으로 비교합니다. 좋아진 것만 남깁니다.</p>
+        <ul><li>회귀 테스트 세트</li><li>버전별 성능 비교</li></ul>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ CTA ============ -->
+  <section class="cta">
+    <p class="mono">04 — GET STARTED</p>
+    <h2 class="cta__t">첫 파이프라인은<br><em>5분</em>이면 됩니다</h2>
+    <div class="cta__acts">
+      <button class="btn btn--primary" type="button" data-magnetic="0.3" data-scroll="#demo">데모 다시 보기</button>
+      <a class="btn btn--ghost" href="mailto:hello@axiom.example">도입 문의</a>
+    </div>
+    <footer class="foot">
+      <span>AXIOM LABS © 2026</span>
+      <span>가상의 제품 · 포트폴리오 데모</span>
+      <span>SEOUL · REMOTE</span>
+    </footer>
+  </section>
+
+</main>
+<script>
+/* =========================================================
+   AXIOM — 인터랙션
+   1) 배경 노드 필드(캔버스, 포인터 반응)
+   2) 벤토 카드 3D 틸트 + 스포트라이트
+   3) 에이전트 지도: 노드를 직접 끌어 이동 (터치 영역 안에서만)
+   4) 라이브 파이프라인 데모 (실제로 도는 타이머)
+   5) 스크롤 스텝 하이라이트
+   ========================================================= */
+(function () {
+  'use strict';
+  var doc = document;
+  var reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  var fineMQ = matchMedia('(hover: hover) and (pointer: fine)');
+  var reduce = function () { return reduceMQ.matches; };
+  var fine = function () { return fineMQ.matches; };
+  var clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
+  var lerp = function (a, b, t) { return a + (b - a) * t; };
+
+  /* ---------------- 1. 배경 필드 ---------------- */
+  var field = doc.getElementById('field');
+  var fctx = field ? field.getContext('2d') : null;
+  var nodes = [];
+  var ptr = { x: -999, y: -999, active: false };
+  var W = 0, H = 0, dpr = 1;
+
+  function seedField() {
+    var n = W < 700 ? 34 : 62;
+    nodes.length = 0;
+    for (var i = 0; i < n; i++) {
+      nodes.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        vx: (Math.random() - 0.5) * 0.22,
+        vy: (Math.random() - 0.5) * 0.22,
+        r: Math.random() * 1.4 + 0.8
+      });
+    }
+  }
+
+  function resizeField() {
+    if (!field) return;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    field.width = Math.floor(W * dpr);
+    field.height = Math.floor(H * dpr);
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    seedField();
+  }
+
+  function drawField(t) {
+    if (!fctx) return;
+    fctx.clearRect(0, 0, W, H);
+    var i, j, a, b, dx, dy, d2, d;
+    for (i = 0; i < nodes.length; i++) {
+      a = nodes[i];
+      if (!reduce()) {
+        a.x += a.vx; a.y += a.vy;
+        if (a.x < -20) a.x = W + 20; if (a.x > W + 20) a.x = -20;
+        if (a.y < -20) a.y = H + 20; if (a.y > H + 20) a.y = -20;
+      }
+      if (ptr.active) {
+        dx = a.x - ptr.x; dy = a.y - ptr.y;
+        d2 = dx * dx + dy * dy;
+        if (d2 < 24000 && d2 > 1) {
+          d = Math.sqrt(d2);
+          a.x += (dx / d) * (1 - d / 155) * 1.1;
+          a.y += (dy / d) * (1 - d / 155) * 1.1;
+        }
+      }
+    }
+    /* 연결선 */
+    for (i = 0; i < nodes.length; i++) {
+      a = nodes[i];
+      for (j = i + 1; j < nodes.length; j++) {
+        b = nodes[j];
+        dx = a.x - b.x; dy = a.y - b.y;
+        d2 = dx * dx + dy * dy;
+        if (d2 < 16900) {
+          d = Math.sqrt(d2);
+          fctx.strokeStyle = 'rgba(125,242,195,' + (0.16 * (1 - d / 130)).toFixed(3) + ')';
+          fctx.lineWidth = 0.7;
+          fctx.beginPath(); fctx.moveTo(a.x, a.y); fctx.lineTo(b.x, b.y); fctx.stroke();
+        }
+      }
+    }
+    /* 노드 */
+    for (i = 0; i < nodes.length; i++) {
+      a = nodes[i];
+      fctx.beginPath();
+      fctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+      fctx.fillStyle = 'rgba(180,255,230,.65)';
+      fctx.fill();
+    }
+    ptr.active = ptr.active && ptr.type !== 'touch';
+  }
+
+  if (field) {
+    resizeField();
+    window.addEventListener('resize', function () { resizeField(); }, { passive: true });
+    window.addEventListener('pointermove', function (e) {
+      ptr.x = e.clientX; ptr.y = e.clientY; ptr.active = true; ptr.type = e.pointerType;
+    }, { passive: true });
+    window.addEventListener('pointerleave', function () { ptr.active = false; });
+    /* 스크롤하면 살짝 흐트러진다 */
+    window.addEventListener('scroll', function () {
+      for (var i = 0; i < nodes.length; i++) {
+        nodes[i].vy += (Math.random() - 0.5) * 0.02;
+        nodes[i].vy = clamp(nodes[i].vy, -0.5, 0.5);
+      }
+    }, { passive: true });
+  }
+
+  /* ---------------- 2. 공통 등장 ---------------- */
+  var reveals = [].slice.call(doc.querySelectorAll('[data-reveal]'));
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        e.target.classList.add('is-in');
+        var ring = e.target.querySelector('.ring__fg');
+        if (ring) ring.style.strokeDashoffset = String(302 * (1 - 0.72));
+        io.unobserve(e.target);
+      });
+    }, { threshold: 0.2, rootMargin: '0px 0px -8% 0px' });
+    reveals.forEach(function (el) { io.observe(el); });
+  } else {
+    reveals.forEach(function (el) { el.classList.add('is-in'); });
+  }
+
+  /* ---------------- 3. 카운터 ---------------- */
+  var counters = [].slice.call(doc.querySelectorAll('[data-count]'));
+  function runCounter(el) {
+    var target = parseFloat(el.getAttribute('data-count'));
+    var div = parseFloat(el.getAttribute('data-div') || '1');
+    var suffix = el.getAttribute('data-suffix') || '';
+    var t0 = performance.now(), dur = 1500;
+    var fmt = function (v) {
+      var n = v / div;
+      var s = div === 1 ? String(Math.round(n)) : n.toFixed(2);
+      if (div === 1 && target >= 1000) s = Math.round(n).toLocaleString('en-US');
+      return s + suffix;
+    };
+    if (reduce()) { el.textContent = fmt(target); return; }
+    (function step(t) {
+      var p = clamp((t - t0) / dur, 0, 1);
+      var e = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(target * e);
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  counters.forEach(function (el) { runCounter(el); });
+
+  /* ---------------- 4. 커서 글로우 + 자석 ---------------- */
+  var glow = doc.getElementById('glow');
+  var gp = { x: 0, y: 0, tx: 0, ty: 0 };
+  if (glow && fine()) {
+    window.addEventListener('pointermove', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      gp.tx = e.clientX; gp.ty = e.clientY;
+      glow.classList.add('is-on');
+    }, { passive: true });
+  }
+  if (fine() && !reduce()) {
+    doc.querySelectorAll('[data-magnetic]').forEach(function (el) {
+      var strength = parseFloat(el.getAttribute('data-magnetic')) || 0.2;
+      var cx = 0, cy = 0, tx = 0, ty = 0, raf = null;
+      function loop() {
+        cx = lerp(cx, tx, 0.18); cy = lerp(cy, ty, 0.18);
+        el.style.transform = 'translate3d(' + cx.toFixed(2) + 'px,' + cy.toFixed(2) + 'px,0)';
+        raf = (Math.abs(tx - cx) > 0.1 || Math.abs(ty - cy) > 0.1) ? requestAnimationFrame(loop) : null;
+      }
+      el.addEventListener('pointermove', function (e) {
+        if (e.pointerType !== 'mouse') return;
+        var r = el.getBoundingClientRect();
+        tx = (e.clientX - r.left - r.width / 2) * strength;
+        ty = (e.clientY - r.top - r.height / 2) * strength;
+        if (!raf) raf = requestAnimationFrame(loop);
+      });
+      el.addEventListener('pointerleave', function () {
+        tx = 0; ty = 0; if (!raf) raf = requestAnimationFrame(loop);
+      });
+    });
+  }
+
+  /* ---------------- 5. 벤토 틸트 ---------------- */
+  if (fine() && !reduce()) {
+    doc.querySelectorAll('.card').forEach(function (card) {
+      card.addEventListener('pointermove', function (e) {
+        if (e.pointerType !== 'mouse') return;
+        var r = card.getBoundingClientRect();
+        var px = (e.clientX - r.left) / r.width;
+        var py = (e.clientY - r.top) / r.height;
+        card.style.setProperty('--mx', (px * 100).toFixed(1) + '%');
+        card.style.setProperty('--my', (py * 100).toFixed(1) + '%');
+        card.style.transform = 'perspective(900px) rotateX(' + ((0.5 - py) * 4).toFixed(2) + 'deg) rotateY(' + ((px - 0.5) * 4).toFixed(2) + 'deg) translateY(-3px)';
+      });
+      card.addEventListener('pointerleave', function () { card.style.transform = ''; });
+    });
+  }
+
+  /* ---------------- 6. 에이전트 지도 (직접 끌기) ---------------- */
+  var graph = doc.getElementById('graph');
+  var graphWrap = doc.getElementById('graphWrap');
+  if (graph) {
+    var gctx = graph.getContext('2d');
+    var gw = 0, gh = 0, gdpr = Math.min(2, window.devicePixelRatio || 1);
+    var home = [
+      { hx: .1, hy: .5 }, { hx: .3, hy: .22 }, { hx: .3, hy: .78 },
+      { hx: .5, hy: .5 }, { hx: .7, hy: .22 }, { hx: .7, hy: .78 }, { hx: .9, hy: .5 }
+    ];
+    var gn = home.map(function (h, i) {
+      return { hx: h.hx, hy: h.hy, x: h.hx, y: h.hy, vx: 0, vy: 0, r: i === 3 ? 9 : 6 };
+    });
+    var edges = [[0, 1], [0, 2], [1, 3], [2, 3], [3, 4], [3, 5], [4, 6], [5, 6], [1, 2]];
+    var dragNode = null;
+    var gptr = { x: 0, y: 0 };
+
+    function gsize() {
+      var r = graph.getBoundingClientRect();
+      gw = r.width; gh = r.height;
+      graph.width = Math.floor(gw * gdpr);
+      graph.height = Math.floor(gh * gdpr);
+      gctx.setTransform(gdpr, 0, 0, gdpr, 0, 0);
+    }
+    function gdraw() {
+      gctx.clearRect(0, 0, gw, gh);
+      var i, a, b;
+      /* 연결 */
+      for (i = 0; i < edges.length; i++) {
+        a = gn[edges[i][0]]; b = gn[edges[i][1]];
+        gctx.strokeStyle = dragNode ? 'rgba(125,242,195,.35)' : 'rgba(125,242,195,.22)';
+        gctx.lineWidth = 1;
+        gctx.beginPath();
+        gctx.moveTo(a.x * gw, a.y * gh);
+        gctx.lineTo(b.x * gw, b.y * gh);
+        gctx.stroke();
+      }
+      for (i = 0; i < gn.length; i++) {
+        a = gn[i];
+        gctx.beginPath();
+        gctx.arc(a.x * gw, a.y * gh, a.r, 0, Math.PI * 2);
+        gctx.fillStyle = a === dragNode ? '#7df2c3' : (i === 3 ? '#7df2c3' : 'rgba(10,17,23,1)');
+        gctx.fill();
+        gctx.strokeStyle = 'rgba(125,242,195,.85)';
+        gctx.lineWidth = 1.6;
+        gctx.stroke();
+        if (i === 3) {
+          gctx.beginPath();
+          gctx.arc(a.x * gw, a.y * gh, a.r + 7, 0, Math.PI * 2);
+          gctx.strokeStyle = 'rgba(125,242,195,.25)';
+          gctx.stroke();
+        }
+      }
+    }
+    function gstep() {
+      for (var i = 0; i < gn.length; i++) {
+        var n = gn[i];
+        if (n === dragNode) continue;
+        /* 스프링으로 제자리 복귀 */
+        n.vx += (n.hx - n.x) * 0.06;
+        n.vy += (n.hy - n.y) * 0.06;
+        n.vx *= 0.86; n.vy *= 0.86;
+        n.x += n.vx; n.y += n.vy;
+      }
+      gdraw();
+    }
+
+    graph.style.touchAction = 'none';
+    graph.addEventListener('pointerdown', function (e) {
+      var r = graph.getBoundingClientRect();
+      var x = (e.clientX - r.left) / r.width;
+      var y = (e.clientY - r.top) / r.height;
+      var hit = null;
+      for (var i = 0; i < gn.length; i++) {
+        var dx = (gn[i].x - x) * r.width, dy = (gn[i].y - y) * r.height;
+        if (Math.hypot(dx, dy) < 20) { hit = gn[i]; break; }
+      }
+      if (hit) {
+        dragNode = hit;
+        hit.vx = 0; hit.vy = 0;
+        try { graph.setPointerCapture(e.pointerId); } catch (err) {}
+        e.preventDefault();
+      } else {
+        /* 노드가 아닌 곳에서 시작한 세로 제스처는 페이지 스크롤로 넘긴다 */
+        graph.dataset.scrollStart = String(e.clientY);
+      }
+    });
+    graph.addEventListener('pointermove', function (e) {
+      var r = graph.getBoundingClientRect();
+      if (dragNode) {
+        e.preventDefault();
+        dragNode.x = clamp((e.clientX - r.left) / r.width, 0.04, 0.96);
+        dragNode.y = clamp((e.clientY - r.top) / r.height, 0.08, 0.92);
+      } else if (graph.dataset.scrollStart && e.pointerType !== 'mouse') {
+        var dy = e.clientY - parseFloat(graph.dataset.scrollStart);
+        if (Math.abs(dy) > 4) {
+          e.preventDefault();
+          window.scrollBy(0, -dy);
+          graph.dataset.scrollStart = String(e.clientY);
+        }
+      }
+    }, { passive: false });
+    function gend() {
+      if (dragNode) { dragNode.vx = 0; dragNode.vy = 0; }
+      dragNode = null;
+      graph.dataset.scrollStart = '';
+    }
+    graph.addEventListener('pointerup', gend);
+    graph.addEventListener('pointercancel', gend);
+
+    gsize();
+    window.addEventListener('resize', function () { gsize(); gdraw(); }, { passive: true });
+    var graphOn = true;
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (es) { graphOn = es[0].isIntersecting; }).observe(graph);
+    }
+    setInterval(function () { if (graphOn && !document.hidden) gstep(); }, 1000 / 60);
+    gdraw();
+  }
+
+  /* ---------------- 7. 라이브 데모 ---------------- */
+  var runBtn = doc.getElementById('runBtn');
+  var log = doc.getElementById('log');
+  var meter = doc.getElementById('meterFill');
+  var stateEl = doc.getElementById('runState');
+  var elapsedEl = doc.getElementById('elapsed');
+  var csteps = [].slice.call(doc.querySelectorAll('.cstep'));
+
+  var SCRIPT = [
+    [0, 'dim', '$ axiom run --pipeline research --input "2026 에이전트 시장"'],
+    [240, '', '→ planner        작업 3개로 분해 · 0.4s'],
+    [900, 'dim', '  [1/3] plan        ✓'],
+    [1000, '', '→ retriever      문서 412개 수집 · 1.2s'],
+    [1700, 'dim', '  [2/3] retrieve    ✓'],
+    [1800, '', '→ validator      인용 일치 98.1%'],
+    [2350, 'warn', '! validator      수치 2건 재확인 필요 → retry'],
+    [2900, '', '→ validator      재검증 통과 · 0.5s'],
+    [3400, 'dim', '  [3/3] validate    ✓'],
+    [3500, '', '→ writer         초안 1,840자 스트리밍'],
+    [4300, 'dim', '  write         ✓'],
+    [4500, 'ok', '✓ run finished in 6.1s · cost 0.42 units · 4 nodes'],
+    [4700, 'dim', '  trace → axiom.dev/r/8f21c']
+  ];
+  var TOTAL = 5200;
+  var timer = null, t0 = 0, running = false, idx = 0;
+
+  function logLine(text, cls) {
+    if (!log) return;
+    var cur = log.querySelector('.cur');
+    if (cur) cur.remove();
+    var s = doc.createElement('span');
+    if (cls) s.className = cls;
+    s.textContent = text + '\n';
+    log.appendChild(s);
+    var c = doc.createElement('span');
+    c.className = 'cur';
+    log.appendChild(c);
+    log.scrollTop = log.scrollHeight;
+  }
+  function setState(txt, cls) {
+    if (!stateEl) return;
+    stateEl.textContent = txt;
+    stateEl.className = 'console__state' + (cls ? ' ' + cls : '');
+  }
+  function resetDemo() {
+    if (log) log.innerHTML = '';
+    csteps.forEach(function (s) { s.classList.remove('is-run', 'is-done'); });
+    if (meter) meter.style.width = '0%';
+    if (elapsedEl) elapsedEl.textContent = '0.0s';
+    idx = 0;
+  }
+  function stepStateFor(t) {
+    csteps.forEach(function (s, i) {
+      var start = [0, 1000, 1800, 3500][i];
+      var end = [900, 1700, 3400, 4300][i];
+      s.classList.toggle('is-run', t >= start && t < end);
+      s.classList.toggle('is-done', t >= end);
+    });
+  }
+  function tick() {
+    var t = performance.now() - t0;
+    while (idx < SCRIPT.length && SCRIPT[idx][0] <= t) {
+      logLine(SCRIPT[idx][2], SCRIPT[idx][1]);
+      idx++;
+    }
+    stepStateFor(t);
+    if (meter) meter.style.width = clamp((t / TOTAL) * 100, 0, 100).toFixed(1) + '%';
+    if (elapsedEl) elapsedEl.textContent = (t / 1000).toFixed(1) + 's';
+    if (t >= TOTAL) {
+      clearInterval(timer); timer = null; running = false;
+      if (runBtn) { runBtn.disabled = false; runBtn.textContent = '↻ 다시 실행'; }
+      setState('DONE', 'is-done');
+      return;
+    }
+  }
+  function runDemo() {
+    if (running) return;
+    running = true;
+    resetDemo();
+    setState('RUNNING', 'is-run');
+    if (runBtn) { runBtn.disabled = true; runBtn.textContent = '실행 중…'; }
+    t0 = performance.now();
+    timer = setInterval(tick, 50);
+  }
+  if (runBtn) runBtn.addEventListener('click', runDemo);
+
+  /* ---------------- 8. 투어 스텝 하이라이트 ---------------- */
+  var steps = [].slice.call(doc.querySelectorAll('.step'));
+  var tourBar = doc.getElementById('tourBar');
+  var tourNum = doc.getElementById('tourNum');
+  function setStep(i) {
+    steps.forEach(function (s, k) { s.classList.toggle('is-active', k === i); });
+    if (tourBar) tourBar.style.width = ((i + 1) / steps.length * 100) + '%';
+    if (tourNum) tourNum.textContent = ('0' + (i + 1)).slice(-2);
+  }
+  if (steps.length && 'IntersectionObserver' in window) {
+    var io2 = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting) setStep(parseInt(e.target.getAttribute('data-step'), 10));
+      });
+    }, { rootMargin: '-45% 0px -45% 0px', threshold: 0 });
+    steps.forEach(function (s) { io2.observe(s); });
+  }
+
+  /* ---------------- 9. 헤더 / 스크롤 버튼 ---------------- */
+  var hdr = doc.getElementById('hdr');
+  doc.querySelectorAll('[data-scroll]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = doc.querySelector(b.getAttribute('data-scroll'));
+      if (t) t.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'start' });
+    });
+  });
+
+  /* ---------------- 10. 루프 ---------------- */
+  function frame(t) {
+    if (field) drawField(t);
+    if (glow && fine()) {
+      gp.x = lerp(gp.x, gp.tx, 0.12); gp.y = lerp(gp.y, gp.ty, 0.12);
+      glow.style.transform = 'translate3d(' + gp.x.toFixed(1) + 'px,' + gp.y.toFixed(1) + 'px,0)';
+    }
+    if (hdr) hdr.classList.toggle('is-scrolled', window.scrollY > 20);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
+</script>
+</body>
+</html>

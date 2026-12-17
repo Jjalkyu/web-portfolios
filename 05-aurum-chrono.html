@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AURUM — Chronograph Configurator</title>
+<meta name="description" content="AURUM은 케이스와 다이얼을 직접 조합하는 가상의 럭셔리 워치 브랜드입니다. 캔버스로 그린 시계, 소재 선택, 가격 계산, 장바구니로 구성한 포트폴리오 예시입니다.">
+<meta name="theme-color" content="#08070a">
+<style>
+/* =========================================================
+   AURUM — Chronograph Configurator
+   ========================================================= */
+:root{
+  --bg:#08070a;
+  --bg-2:#0c0b0f;
+  --panel:#111014;
+  --line:rgba(226,208,170,.16);
+  --line-2:rgba(226,208,170,.08);
+  --ink:#f3eee4;
+  --muted:#9a917e;
+  --gold:#c9a227;
+  --gold-2:#e8cd7a;
+  --gold-dim:#8c7327;
+
+  --serif:"Didot","Bodoni 72","Playfair Display","Times New Roman","Noto Serif CJK KR",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,"Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono CJK KR",monospace;
+
+  --pad:clamp(20px,4.4vw,72px);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;word-break:keep-all;overflow-wrap:break-word}
+img,svg,canvas{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+h1,h2,h3,p,dl,dt,dd{margin:0;padding:0}
+::selection{background:var(--gold);color:#100e08}
+:focus-visible{outline:1px solid var(--gold-2);outline-offset:4px}
+.eyebrow{font-family:var(--mono);font-size:9.5px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted)}
+.skip{position:fixed;left:12px;top:-60px;z-index:300;background:var(--gold);color:#100e08;padding:10px 16px;font-size:12px}
+.skip:focus{top:12px}
+
+/* cursor */
+.cursor{position:fixed;left:0;top:0;z-index:250;pointer-events:none;display:none;mix-blend-mode:difference}
+.cursor__ring{position:absolute;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;border:1px solid rgba(255,255,255,.75);border-radius:50%;transition:width .4s var(--ease),height .4s var(--ease),margin .4s var(--ease)}
+.cursor__dot{position:absolute;left:0;top:0;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#fff}
+.cursor.is-big .cursor__ring{width:70px;height:70px;margin:-35px 0 0 -35px;border-color:var(--gold-2)}
+
+/* header */
+.hdr{position:fixed;left:0;top:0;right:0;z-index:120;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:16px var(--pad);background:linear-gradient(180deg,rgba(8,7,10,.9),rgba(8,7,10,.2));backdrop-filter:blur(10px)}
+.brand{display:flex;flex-direction:column;line-height:1}
+.brand__t{font-family:var(--serif);font-size:17px;letter-spacing:.34em;color:var(--gold-2)}
+.brand__s{font-family:var(--mono);font-size:7.5px;letter-spacing:.24em;color:var(--muted);margin-top:5px}
+.nav{display:flex;gap:clamp(12px,2.2vw,30px);font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.nav a:hover{color:var(--ink)}
+.bagbtn{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;
+  border:1px solid var(--line);border-radius:999px;padding:7px 13px;color:var(--gold-2);transition:border-color .3s,background .3s}
+.bagbtn:hover{border-color:var(--gold);background:rgba(201,162,39,.08)}
+.bagbtn i{font-style:normal;font-size:8.5px;min-width:15px;height:15px;border-radius:50%;background:var(--gold);color:#100e08;display:grid;place-items:center;transition:transform .3s var(--ease)}
+.bagbtn.bump i{transform:scale(1.35)}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;font-family:var(--mono);font-size:10px;letter-spacing:.18em;
+  text-transform:uppercase;padding:14px 22px;border:1px solid var(--line);border-radius:2px;transition:background .35s,color .35s,border-color .35s,transform .35s var(--ease)}
+.btn i{font-style:normal}
+.btn--gold{background:linear-gradient(180deg,var(--gold-2),var(--gold));color:#141006;border-color:var(--gold);font-weight:600}
+.btn--gold:hover{background:linear-gradient(180deg,#f3dfa2,#d8b23a)}
+.btn--ghost{color:var(--ink);background:transparent}
+.btn--ghost:hover{background:rgba(255,255,255,.05)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* hero */
+.hero{min-height:100svh;display:grid;grid-template-columns:1fr 1.05fr;gap:clamp(16px,3vw,50px);align-items:center;
+  padding:clamp(100px,13vh,150px) var(--pad) clamp(40px,7vh,70px);position:relative;
+  background:radial-gradient(120% 90% at 70% 40%,rgba(201,162,39,.10),transparent 62%)}
+.hero__title{font-family:var(--serif);font-weight:400;font-size:clamp(3rem,8vw,7.4rem);line-height:.9;letter-spacing:-.03em;margin:16px 0 14px}
+.hero__title .ln{display:block;overflow:hidden}
+.hero__title em{font-style:italic;color:var(--gold-2)}
+.hero__title .ln{opacity:0;transform:translateY(34px);transition:opacity 1s var(--ease),transform 1s var(--ease)}
+.is-ready .hero__title .ln{opacity:1;transform:none}
+.is-ready .hero__title .ln:nth-child(2){transition-delay:.1s}
+.hero__kr{font-family:var(--serif);font-size:clamp(15px,1.5vw,20px);line-height:1.5;color:#cfc4ab}
+.hero__meta{display:flex;gap:10px;flex-wrap:wrap;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;color:var(--muted);margin:18px 0 26px}
+.hero__stage{position:relative;height:min(72svh,660px);display:grid;place-items:center}
+.hero__stage canvas{width:100%;height:100%;touch-action:none;cursor:grab}
+.hero__stage canvas:active{cursor:grabbing}
+.hero__hint{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:8.5px;letter-spacing:.24em;text-transform:uppercase;color:var(--muted);opacity:.8}
+.hero__scroll{position:absolute;left:var(--pad);bottom:26px;display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:8.5px;letter-spacing:.24em;color:var(--muted)}
+.hero__scroll i{width:1px;height:34px;background:linear-gradient(var(--gold),transparent);display:block}
+
+/* configurator */
+.config{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(20px,4vw,60px);
+  padding:clamp(50px,9vh,110px) var(--pad);border-top:1px solid var(--line-2);align-items:start}
+.config__stage{position:sticky;top:90px}
+.config__stage canvas{width:100%;height:min(62vh,540px);touch-action:none;cursor:grab}
+.config__stage canvas:active{cursor:grabbing}
+.config__badge{display:flex;gap:8px;justify-content:center;font-family:var(--mono);font-size:9px;letter-spacing:.2em;color:var(--muted);margin-top:6px}
+.config__badge i{font-style:normal;color:var(--gold-dim)}
+.config__drag{text-align:center;font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;color:var(--muted);margin-top:10px;opacity:.7}
+.config__panel h2{font-family:var(--serif);font-weight:400;font-size:clamp(1.9rem,3.6vw,3rem);line-height:1.04;letter-spacing:-.03em;margin:10px 0 26px}
+.config__panel h2 em{font-style:italic;color:var(--gold-2)}
+.opt{padding:16px 0;border-top:1px solid var(--line-2)}
+.opt__head{display:flex;justify-content:space-between;align-items:baseline;font-family:var(--mono);font-size:9px;letter-spacing:.24em;color:var(--muted);margin-bottom:12px}
+.opt__head b{font-family:var(--sans);font-size:12.5px;letter-spacing:0;color:var(--ink);font-weight:400}
+.opt__row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:2px;padding:9px 13px;
+  font-size:12px;color:#cdc4b0;transition:border-color .3s,background .3s,color .3s}
+.chip i{display:block;width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.chip:hover{border-color:rgba(232,205,122,.45)}
+.chip.is-sel{border-color:var(--gold);background:rgba(201,162,39,.10);color:var(--ink)}
+
+.price{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+.price__row{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;color:var(--muted)}
+.price__row b{font-family:var(--sans);font-size:13px;letter-spacing:0;color:#cfc4ab;font-weight:400}
+.price__row--total{border-top:1px solid var(--line-2);margin-top:8px;padding-top:12px}
+.price__row--total b{font-family:var(--serif);font-size:clamp(22px,2.4vw,30px);color:var(--gold-2)}
+.config__acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
+.config__fine{font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;color:var(--muted);margin-top:14px;line-height:1.8}
+
+/* detail */
+.detail{padding:clamp(60px,10vh,130px) var(--pad);border-top:1px solid var(--line-2)}
+.detail__head{max-width:760px;margin-bottom:clamp(24px,4vh,44px)}
+.detail__head h2{font-family:var(--serif);font-weight:400;font-size:clamp(1.8rem,4.2vw,3.4rem);letter-spacing:-.03em;margin-top:10px}
+.detail__grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,2vw,30px)}
+.detail article{border-top:1px solid var(--line-2);padding-top:12px}
+.detail__fig{position:relative;height:clamp(180px,30vh,300px);margin-bottom:14px;overflow:hidden}
+.detail__fig span{position:absolute;right:10px;bottom:8px;font-family:var(--mono);font-size:9px;letter-spacing:.2em;color:rgba(255,255,255,.55)}
+.d1{background:
+  repeating-radial-gradient(circle at 50% 120%,rgba(255,255,255,.05) 0 1px,transparent 1px 8px),
+  radial-gradient(80% 70% at 50% 30%,#d9dbdd,#8d9195 55%,#3d4044 100%)}
+.d2{background:
+  repeating-linear-gradient(90deg,rgba(232,205,122,.35) 0 1px,transparent 1px 18px),
+  repeating-linear-gradient(0deg,rgba(201,162,39,.28) 0 1px,transparent 1px 18px),
+  radial-gradient(70% 70% at 40% 30%,#3a2f16,#1a1509 70%,#0d0b06)}
+.d3{background:
+  radial-gradient(50% 50% at 50% 45%,#16161a 0%,#0b0b0e 70%),
+  conic-gradient(from 210deg at 50% 45%,rgba(232,205,122,.5),transparent 22%,rgba(232,205,122,.35) 48%,transparent 70%)}
+.detail h3{font-family:var(--serif);font-size:20px;font-weight:400;letter-spacing:.02em;margin-bottom:6px}
+.detail article p{font-size:12.8px;color:#b2a893;line-height:1.8;max-width:34ch}
+.detail dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin-top:14px;padding-top:10px;border-top:1px solid var(--line-2)}
+.detail dt{font-family:var(--mono);font-size:8.5px;letter-spacing:.18em;color:var(--muted)}
+.detail dd{font-size:11.5px;color:#cfc4ab}
+
+/* craft */
+.craft{padding:clamp(60px,11vh,140px) var(--pad);border-top:1px solid var(--line-2);position:relative}
+.craft__line{margin-bottom:clamp(26px,5vh,50px)}
+.craft__line svg{width:100%;height:2px;overflow:visible}
+.craft__line path{stroke:var(--gold);stroke-width:1.4;fill:none;stroke-dasharray:1300;stroke-dashoffset:1300;transition:stroke-dashoffset 1.6s var(--ease)}
+.craft__line.is-in path{stroke-dashoffset:0}
+.craft__t{font-family:var(--serif);font-weight:400;font-size:clamp(2rem,5.4vw,4.6rem);line-height:1.02;letter-spacing:-.03em;margin:12px 0 20px}
+.craft__t em{font-style:italic;color:var(--gold-2)}
+.craft__cols{display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,3vw,40px);max-width:900px}
+.craft__cols p{font-size:13.6px;color:#b2a893;line-height:1.85;max-width:38ch}
+.craft__stats{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:clamp(30px,6vh,60px);border-top:1px solid var(--line);padding-top:20px;max-width:900px}
+.craft__stats b{display:block;font-family:var(--serif);font-size:clamp(1.8rem,3.6vw,2.8rem);font-weight:400;color:var(--gold-2)}
+.craft__stats span{font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;color:var(--muted)}
+
+[data-reveal]{opacity:0;transform:translateY(24px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
+[data-reveal].is-in{opacity:1;transform:none}
+
+/* footer */
+.foot{padding:clamp(46px,8vh,100px) var(--pad) 22px;border-top:1px solid var(--line)}
+.foot__top{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
+.foot h2{font-family:var(--serif);font-weight:400;font-size:clamp(2rem,5.6vw,4.2rem);letter-spacing:.24em;color:var(--gold-2)}
+.foot__top a{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;border-bottom:1px solid var(--line);padding-bottom:4px;color:#cfc4ab}
+.foot__bot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:clamp(30px,6vh,70px);padding-top:14px;border-top:1px solid var(--line-2);font-family:var(--mono);font-size:8.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+
+/* bag */
+.bag-scrim{position:fixed;inset:0;z-index:180;background:rgba(4,3,6,.65);backdrop-filter:blur(3px);opacity:0;transition:opacity .4s}
+.bag-scrim.is-on{opacity:1}
+.bag{position:fixed;right:0;top:0;bottom:0;width:min(400px,92vw);z-index:190;background:var(--bg-2);border-left:1px solid var(--line);
+  transform:translateX(101%);transition:transform .55s var(--ease);display:flex;flex-direction:column;padding:22px}
+.bag.is-on{transform:none}
+.bag__head{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1px solid var(--line-2)}
+.bag__head h2{font-family:var(--serif);font-weight:400;font-size:22px;letter-spacing:.04em}
+.bag__close{font-size:22px;line-height:1;color:var(--muted);padding:4px 8px}
+.bag__close:hover{color:var(--ink)}
+.bag__body{flex:1;overflow:auto;padding:16px 0}
+.bag__empty{font-size:12.5px;color:var(--muted);line-height:1.9}
+.bagitem{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line-2)}
+.bagitem__sw{height:64px;border-radius:2px;border:1px solid var(--line-2);
+  background:radial-gradient(60% 60% at 40% 30%,var(--d),#111 72%)}
+.bagitem h3{font-size:13.5px;font-weight:400}
+.bagitem p{font-family:var(--mono);font-size:8.5px;letter-spacing:.12em;color:var(--muted);margin-top:3px;line-height:1.7}
+.bagitem__row{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.qty{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:2px}
+.qty button{width:24px;height:24px;display:grid;place-items:center;font-size:13px;color:#cfc4ab}
+.qty span{font-family:var(--mono);font-size:11px;min-width:14px;text-align:center}
+.bagitem b{font-family:var(--sans);font-size:12.5px;font-weight:400;color:var(--gold-2)}
+.bag__foot{border-top:1px solid var(--line-2);padding-top:14px}
+.bag__total{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.bag__total span{font-family:var(--mono);font-size:9px;letter-spacing:.2em;color:var(--muted)}
+.bag__total b{font-family:var(--serif);font-size:24px;color:var(--gold-2)}
+.bag__foot .btn{width:100%}
+.bag__fine{font-family:var(--mono);font-size:8px;letter-spacing:.1em;color:var(--muted);margin-top:10px;line-height:1.8}
+
+/* responsive */
+@media (max-width:1000px){
+  .hero{grid-template-columns:1fr;padding-top:96px;gap:8px}
+  .hero__stage{height:clamp(300px,46vh,520px);order:2}
+  .hero__copy{order:1}
+  .hero__scroll{display:none}
+  .config{grid-template-columns:1fr}
+  .config__stage{position:static}
+  .config__stage canvas{height:clamp(280px,44vh,460px)}
+  .detail__grid{grid-template-columns:1fr;gap:24px}
+  .detail__fig{height:clamp(180px,28vh,260px)}
+  .craft__cols{grid-template-columns:1fr}
+}
+@media (max-width:680px){
+  .nav{display:none}
+  .hero__title{font-size:clamp(2.6rem,13vw,3.6rem)}
+  .craft__stats{grid-template-columns:1fr 1fr}
+  .bag{width:100%}
+}
+@media (prefers-reduced-motion:reduce){
+  [data-reveal],.hero__title .ln{opacity:1!important;transform:none!important;transition:none!important}
+  .craft__line path{stroke-dashoffset:0!important}
+  .bag{transition:none}
+}
+
+</style>
+<!-- 배포용 단일 파일: 외부 CSS/JS/폰트/CDN 의존성 없음. 파일 하나로 오프라인 동작. -->
+</head>
+<body>
+<a class="skip" href="#config">본문으로</a>
+<div class="cursor" id="cursor" aria-hidden="true"><span class="cursor__ring"></span><span class="cursor__dot"></span></div>
+
+<header class="hdr" id="hdr">
+  <a class="brand" href="#top">
+    <span class="brand__t">AURUM</span>
+    <span class="brand__s">GENÈVE · 1892</span>
+  </a>
+  <nav class="nav" aria-label="주요">
+    <a href="#config">Configurator</a>
+    <a href="#detail">Detail</a>
+    <a href="#craft">Craft</a>
+  </nav>
+  <button class="bagbtn" id="bagBtn" type="button" aria-label="장바구니 열기">
+    <span>Bag</span><i id="bagCount">0</i>
+  </button>
+</header>
+
+<main id="top">
+
+  <!-- ============ HERO ============ -->
+  <section class="hero">
+    <div class="hero__copy">
+      <p class="eyebrow">CALIBRE AU-01 · HAND-WOUND</p>
+      <h1 class="hero__title">
+        <span class="ln">Time,</span>
+        <span class="ln"><em>composed</em></span>
+      </h1>
+      <p class="hero__kr">케이스와 다이얼을<br>당신이 조합합니다</p>
+      <div class="hero__meta">
+        <span>38–42mm</span><span>·</span><span>72h power reserve</span><span>·</span><span>100m</span>
+      </div>
+      <a class="btn btn--gold" href="#config">컨피규레이터 시작 <i aria-hidden="true">↓</i></a>
+    </div>
+    <div class="hero__stage">
+      <canvas id="watchHero" aria-label="AURUM 시계 렌더링" role="img"></canvas>
+      <span class="hero__hint">drag to rotate</span>
+    </div>
+    <div class="hero__scroll" aria-hidden="true"><i></i><span>SCROLL</span></div>
+  </section>
+
+  <!-- ============ CONFIGURATOR ============ -->
+  <section class="config" id="config">
+    <div class="config__stage">
+      <canvas id="watchMain" aria-label="선택한 사양의 시계" role="img"></canvas>
+      <div class="config__badge"><span id="cfgCase">STEEL</span><i>·</i><span id="cfgDial">ONYX</span><i>·</i><span id="cfgSize">40mm</span></div>
+      <p class="config__drag">← 끌어서 돌려보세요 →</p>
+    </div>
+
+    <div class="config__panel">
+      <p class="eyebrow">01 — CONFIGURATOR</p>
+      <h2>나만의 <em>AU-01</em></h2>
+
+      <div class="opt" data-group="case">
+        <div class="opt__head"><span>CASE</span><b id="caseName">스틸</b></div>
+        <div class="opt__row">
+          <button class="chip is-sel" type="button" data-val="steel" data-label="스틸" data-add="0" aria-pressed="true"><i style="--c:#cfd2d6"></i>스틸</button>
+          <button class="chip" type="button" data-val="gold" data-label="옐로 골드" data-add="2600000" aria-pressed="false"><i style="--c:#c9a227"></i>골드</button>
+          <button class="chip" type="button" data-val="titanium" data-label="티타늄" data-add="900000" aria-pressed="false"><i style="--c:#9aa0a6"></i>티타늄</button>
+        </div>
+      </div>
+
+      <div class="opt" data-group="dial">
+        <div class="opt__head"><span>DIAL</span><b id="dialName">오닉스</b></div>
+        <div class="opt__row">
+          <button class="chip is-sel" type="button" data-val="onyx" data-label="오닉스" data-add="0" aria-pressed="true"><i style="--c:#111114"></i>오닉스</button>
+          <button class="chip" type="button" data-val="ivory" data-label="아이보리" data-add="120000" aria-pressed="false"><i style="--c:#e8e0cd"></i>아이보리</button>
+          <button class="chip" type="button" data-val="midnight" data-label="미드나이트" data-add="120000" aria-pressed="false"><i style="--c:#1b2a44"></i>미드나이트</button>
+        </div>
+      </div>
+
+      <div class="opt" data-group="strap">
+        <div class="opt__head"><span>STRAP</span><b id="strapName">카프 레더</b></div>
+        <div class="opt__row">
+          <button class="chip is-sel" type="button" data-val="leather" data-label="카프 레더" data-add="0" aria-pressed="true"><i style="--c:#3a2a20"></i>레더</button>
+          <button class="chip" type="button" data-val="bracelet" data-label="밀라네즈" data-add="420000" aria-pressed="false"><i style="--c:#b9bcc0"></i>메탈</button>
+        </div>
+      </div>
+
+      <div class="opt" data-group="size">
+        <div class="opt__head"><span>SIZE</span><b id="sizeName">40mm</b></div>
+        <div class="opt__row">
+          <button class="chip" type="button" data-val="38" data-label="38mm" data-add="0" aria-pressed="false"><i style="--c:#8f9296"></i>38</button>
+          <button class="chip is-sel" type="button" data-val="40" data-label="40mm" data-add="0" aria-pressed="true"><i style="--c:#8f9296"></i>40</button>
+          <button class="chip" type="button" data-val="42" data-label="42mm" data-add="150000" aria-pressed="false"><i style="--c:#8f9296"></i>42</button>
+        </div>
+      </div>
+
+      <div class="price">
+        <div class="price__row">
+          <span>BASE</span><b>₩4,800,000</b>
+        </div>
+        <div class="price__row price__row--opt">
+          <span>OPTIONS</span><b id="optSum">₩0</b>
+        </div>
+        <div class="price__row price__row--total">
+          <span>TOTAL</span><b id="total" aria-live="polite">₩4,800,000</b>
+        </div>
+      </div>
+
+      <div class="config__acts">
+        <button class="btn btn--gold" id="addBtn" type="button">장바구니에 담기</button>
+        <button class="btn btn--ghost" id="resetBtn" type="button">초기화</button>
+      </div>
+      <p class="config__fine">7일 내 무료 반품 · 5년 보증 · 데모 사이트로 실제 결제는 없습니다</p>
+    </div>
+  </section>
+
+  <!-- ============ DETAIL ============ -->
+  <section class="detail" id="detail">
+    <div class="detail__head">
+      <p class="eyebrow">02 — DETAIL</p>
+      <h2>보이지 않는 곳까지</h2>
+    </div>
+    <div class="detail__grid">
+      <article data-reveal>
+        <div class="detail__fig d1"><span>01</span></div>
+        <h3>케이스</h3>
+        <p>316L 스틸을 9단계로 연마. 베젤 상단만 미러, 옆면은 헤어라인으로 나눴습니다.</p>
+        <dl><dt>THICKNESS</dt><dd>9.8mm</dd><dt>LUG</dt><dd>20mm</dd></dl>
+      </article>
+      <article data-reveal>
+        <div class="detail__fig d2"><span>02</span></div>
+        <h3>무브먼트</h3>
+        <p>수동 와인딩 AU-01. 72시간 파워리저브, 초침 해머에 골드 도금.</p>
+        <dl><dt>JEWELS</dt><dd>21</dd><dt>FREQ</dt><dd>28,800 vph</dd></dl>
+      </article>
+      <article data-reveal>
+        <div class="detail__fig d3"><span>03</span></div>
+        <h3>다이얼</h3>
+        <p>7번 인덱스에만 라커를 한 번 더. 빛이 닿는 각도에서만 다이얼이 살짝 밝아집니다.</p>
+        <dl><dt>INDICES</dt><dd>적용 인덱스</dd><dt>LUME</dt><dd>Super-LumiNova</dd></dl>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ CRAFT ============ -->
+  <section class="craft" id="craft">
+    <div class="craft__line" aria-hidden="true"><svg viewBox="0 0 1200 2" preserveAspectRatio="none"><path id="goldLine" d="M0 1H1200"/></svg></div>
+    <p class="eyebrow">03 — CRAFT</p>
+    <h2 class="craft__t">한 사람이<br><em>끝까지</em> 만듭니다</h2>
+    <div class="craft__cols">
+      <p>조립부터 조정까지 한 명의 시계공이 맡습니다. 케이스백에 그 사람의 이니셜을 새깁니다.</p>
+      <p>연간 생산량은 400점. 주문 후 6–8주, 조정 3회를 거쳐 출고됩니다.</p>
+    </div>
+    <div class="craft__stats">
+      <div><b>400</b><span>PIECES / YEAR</span></div>
+      <div><b>6–8</b><span>WEEKS</span></div>
+      <div><b>1892</b><span>SINCE</span></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="foot__top">
+      <h2>AURUM</h2>
+      <a href="mailto:atelier@aurum.example">atelier@aurum.example</a>
+    </div>
+    <div class="foot__bot">
+      <span>© 2026 AURUM GENÈVE</span>
+      <span>가상의 브랜드 · 데모 사이트</span>
+      <span>SEOUL SHOWROOM</span>
+    </div>
+  </footer>
+</main>
+
+<!-- ============ BAG ============ -->
+<div class="bag-scrim" id="bagScrim" hidden></div>
+<aside class="bag" id="bag" aria-hidden="true" aria-label="장바구니">
+  <div class="bag__head">
+    <h2>Your bag</h2>
+    <button class="bag__close" id="bagClose" type="button" aria-label="닫기">×</button>
+  </div>
+  <div class="bag__body" id="bagBody"></div>
+  <div class="bag__foot">
+    <div class="bag__total"><span>TOTAL</span><b id="bagTotal">₩0</b></div>
+    <button class="btn btn--gold" id="checkout" type="button">주문하기</button>
+    <p class="bag__fine" id="bagFine">데모입니다. 실제 결제·배송은 일어나지 않습니다.</p>
+  </div>
+</aside>
+
+<script>
+/* =========================================================
+   AURUM — 캔버스 시계 렌더러 + 컨피규레이터 + 장바구니
+   · 시계는 그라디언트/원호만으로 그린다 (이미지 파일 없음)
+   · 드래그: 시계만 회전, 세로 제스처는 페이지 스크롤
+   ========================================================= */
+(function () {
+  'use strict';
+  var doc = document;
+  var reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  var fineMQ = matchMedia('(hover: hover) and (pointer: fine)');
+  var reduce = function () { return reduceMQ.matches; };
+  var fine = function () { return fineMQ.matches; };
+  var clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
+  var lerp = function (a, b, t) { return a + (b - a) * t; };
+
+  var BASE = 4800000;
+  var state = { 'case': 'steel', dial: 'onyx', strap: 'leather', size: '40' };
+
+  var CASES = {
+    steel: { light: '#eef1f3', mid: '#b8bdc2', dark: '#7c8186', edge: '#565b60', label: 'STEEL', kr: '스틸' },
+    gold: { light: '#f8e7ae', mid: '#d8b34a', dark: '#93731f', edge: '#655013', label: 'YELLOW GOLD', kr: '옐로 골드' },
+    titanium: { light: '#dadde0', mid: '#a6abaf', dark: '#6b7075', edge: '#4a4f53', label: 'TITANIUM', kr: '티타늄' }
+  };
+  var DIALS = {
+    onyx: { a: '#26262b', b: '#08080a', idx: '#efe8d7', label: 'ONYX', kr: '오닉스' },
+    ivory: { a: '#f6efdd', b: '#d7ccb2', idx: '#2a251d', label: 'IVORY', kr: '아이보리' },
+    midnight: { a: '#26395a', b: '#0d1524', idx: '#e2e9f5', label: 'MIDNIGHT', kr: '미드나이트' }
+  };
+
+  /* ---------- 캔버스 준비 ---------- */
+  function prep(cv) {
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var r = cv.getBoundingClientRect();
+    var w = Math.max(60, r.width), h = Math.max(60, r.height);
+    cv.width = Math.floor(w * dpr);
+    cv.height = Math.floor(h * dpr);
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    var rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  /* ---------- 시계 그리기 ---------- */
+  function drawWatch(ctx, w, h, st, tilt) {
+    var C = CASES[st['case']] || CASES.steel;
+    var D = DIALS[st.dial] || DIALS.onyx;
+    var cx = w / 2, cy = h / 2;
+    var sizeF = st.size === '38' ? 0.93 : st.size === '42' ? 1.06 : 1;
+    var R = Math.min(w * 0.42, h * 0.32) * sizeF;
+
+    ctx.clearRect(0, 0, w, h);
+
+    /* 무대 그림자 */
+    var sh = ctx.createRadialGradient(cx, cy + R * 1.15, R * 0.2, cx, cy + R * 1.15, R * 1.4);
+    sh.addColorStop(0, 'rgba(0,0,0,.55)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sh;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + R * 1.15, R * 1.15, R * 0.24, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1 - Math.abs(tilt) * 0.10, 1);
+    ctx.rotate(tilt * 0.02);
+
+    /* 스트랩 */
+    var sw = R * 1.12;
+    var sg;
+    if (st.strap === 'leather') {
+      sg = ctx.createLinearGradient(-sw / 2, 0, sw / 2, 0);
+      sg.addColorStop(0, '#1c130e'); sg.addColorStop(0.42, '#4b3628'); sg.addColorStop(0.72, '#3a281d'); sg.addColorStop(1, '#150e0a');
+    } else {
+      sg = ctx.createLinearGradient(-sw / 2, 0, sw / 2, 0);
+      sg.addColorStop(0, '#5f6468'); sg.addColorStop(0.32, '#cdd2d6'); sg.addColorStop(0.6, '#888d91'); sg.addColorStop(0.85, '#bfc4c8'); sg.addColorStop(1, '#575c60');
+    }
+    ctx.fillStyle = sg;
+    roundRect(ctx, -sw / 2, -R * 2.42, sw, R * 1.5, R * 0.08); ctx.fill();
+    roundRect(ctx, -sw / 2, R * 0.92, sw, R * 1.5, R * 0.08); ctx.fill();
+
+    /* 스트랩 질감 */
+    if (st.strap === 'leather') {
+      ctx.strokeStyle = 'rgba(232,205,122,.20)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 4]);
+      [-sw / 2 + R * 0.1, sw / 2 - R * 0.1].forEach(function (x) {
+        ctx.beginPath(); ctx.moveTo(x, -R * 2.34); ctx.lineTo(x, -R * 1.0); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, R * 1.02); ctx.lineTo(x, R * 2.34); ctx.stroke();
+      });
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = 'rgba(20,20,24,.35)';
+      for (var s = 0; s < 7; s++) {
+        ctx.beginPath(); ctx.moveTo(-sw / 2, -R * 2.3 + s * R * 0.2); ctx.lineTo(sw / 2, -R * 2.3 + s * R * 0.2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-sw / 2, R * 1.06 + s * R * 0.2); ctx.lineTo(sw / 2, R * 1.06 + s * R * 0.2); ctx.stroke();
+      }
+    }
+
+    /* 러그 */
+    var lg = ctx.createLinearGradient(-R * 0.4, 0, R * 0.4, 0);
+    lg.addColorStop(0, C.dark); lg.addColorStop(0.45, C.mid); lg.addColorStop(1, C.dark);
+    ctx.fillStyle = lg;
+    roundRect(ctx, -R * 0.38, -R * 1.10, R * 0.76, R * 0.24, R * 0.05); ctx.fill();
+    roundRect(ctx, -R * 0.38, R * 0.86, R * 0.76, R * 0.24, R * 0.05); ctx.fill();
+
+    /* 크라운 */
+    var cr = ctx.createLinearGradient(R * 0.98, -R * 0.1, R * 1.1, R * 0.1);
+    cr.addColorStop(0, C.light); cr.addColorStop(0.5, C.mid); cr.addColorStop(1, C.dark);
+    ctx.fillStyle = cr;
+    roundRect(ctx, R * 0.97, -R * 0.085, R * 0.12, R * 0.17, R * 0.02); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1;
+    for (var ci = 1; ci < 5; ci++) {
+      var cxp = R * 0.97 + (R * 0.12) * ci / 5;
+      ctx.beginPath(); ctx.moveTo(cxp, -R * 0.085); ctx.lineTo(cxp, R * 0.085); ctx.stroke();
+    }
+
+    /* 케이스 */
+    var cg = ctx.createLinearGradient(-R, -R, R, R);
+    var lx = 0.5 + tilt * 0.22;
+    cg.addColorStop(0, C.dark);
+    cg.addColorStop(clamp(lx - 0.18, 0.05, 0.85), C.mid);
+    cg.addColorStop(clamp(lx, 0.2, 0.9), C.light);
+    cg.addColorStop(1, C.dark);
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fillStyle = cg; ctx.fill();
+    ctx.lineWidth = Math.max(1, R * 0.012); ctx.strokeStyle = C.edge; ctx.stroke();
+
+    /* 베젤 눈금 */
+    for (var i = 0; i < 60; i++) {
+      var a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+      var long = i % 5 === 0;
+      var r1 = R * (long ? 0.935 : 0.955), r2 = R * 0.985;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+      ctx.strokeStyle = long ? 'rgba(20,18,14,.55)' : 'rgba(20,18,14,.32)';
+      ctx.lineWidth = long ? Math.max(1.2, R * 0.012) : Math.max(0.8, R * 0.006);
+      ctx.stroke();
+    }
+
+    /* 다이얼 */
+    var dg = ctx.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R * 0.86);
+    dg.addColorStop(0, D.a); dg.addColorStop(1, D.b);
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.86, 0, Math.PI * 2); ctx.fillStyle = dg; ctx.fill();
+    ctx.lineWidth = Math.max(1, R * 0.01); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.stroke();
+
+    /* 인덱스 */
+    for (var k = 0; k < 12; k++) {
+      var ang = (k / 12) * Math.PI * 2 - Math.PI / 2;
+      var major = k % 3 === 0;
+      var len = major ? R * 0.16 : R * 0.10;
+      var wid = major ? R * 0.028 : R * 0.018;
+      var px = Math.cos(ang) * R * 0.70, py = Math.sin(ang) * R * 0.70;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang + Math.PI / 2);
+      ctx.fillStyle = D.idx;
+      ctx.globalAlpha = major ? 0.95 : 0.8;
+      ctx.fillRect(-wid / 2, -len / 2, wid, len);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+
+    /* 브랜드 텍스트 */
+    ctx.textAlign = 'center';
+    ctx.fillStyle = D.idx;
+    ctx.globalAlpha = 0.92;
+    ctx.font = '400 ' + (R * 0.115).toFixed(1) + 'px Didot, "Times New Roman", "Noto Serif CJK KR", serif';
+    ctx.fillText('AURUM', 0, -R * 0.30);
+    ctx.globalAlpha = 0.5;
+    ctx.font = '400 ' + (R * 0.045).toFixed(1) + 'px ui-monospace, Menlo, monospace';
+    ctx.fillText('CALIBRE AU-01 · ' + st.size + 'MM', 0, -R * 0.20);
+    ctx.globalAlpha = 1;
+
+    /* 날짜창 */
+    var today = new Date().getDate();
+    var dw = R * 0.17, dh = R * 0.12;
+    ctx.fillStyle = D.idx;
+    ctx.globalAlpha = 0.92;
+    roundRect(ctx, R * 0.44, -dh / 2, dw, dh, R * 0.02); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = D.b;
+    ctx.font = '600 ' + (R * 0.075).toFixed(1) + 'px ui-monospace, Menlo, monospace';
+    ctx.fillText(String(today), R * 0.44 + dw / 2, dh * 0.30);
+
+    /* 바늘 */
+    var now = new Date();
+    var sec = now.getSeconds() + now.getMilliseconds() / 1000;
+    var min = now.getMinutes() + sec / 60;
+    var hr = (now.getHours() % 12) + min / 60;
+
+    function hand(angle, len, back, width, color, glow) {
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.fillStyle = color;
+      if (glow) { ctx.shadowColor = 'rgba(232,205,122,.45)'; ctx.shadowBlur = R * 0.06; }
+      ctx.beginPath();
+      ctx.moveTo(-width / 2, back);
+      ctx.lineTo(-width / 4, -len);
+      ctx.lineTo(0, -len - width * 0.9);
+      ctx.lineTo(width / 4, -len);
+      ctx.lineTo(width / 2, back);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    hand((hr / 12) * Math.PI * 2, R * 0.40, R * 0.10, R * 0.042, D.idx);
+    hand((min / 60) * Math.PI * 2, R * 0.58, R * 0.12, R * 0.030, D.idx);
+    hand((sec / 60) * Math.PI * 2, R * 0.66, R * 0.16, R * 0.010, '#d8b34a', true);
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.035, 0, Math.PI * 2); ctx.fillStyle = C.light; ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.016, 0, Math.PI * 2); ctx.fillStyle = '#d8b34a'; ctx.fill();
+
+    /* 크리스탈 하이라이트 */
+    var hl = ctx.createLinearGradient(-R * 0.8, -R * 0.9, R * 0.3, R * 0.2);
+    hl.addColorStop(0, 'rgba(255,255,255,' + (0.10 + Math.abs(tilt) * 0.05).toFixed(3) + ')');
+    hl.addColorStop(0.45, 'rgba(255,255,255,0.02)');
+    hl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.86, 0, Math.PI * 2); ctx.fillStyle = hl; ctx.fill();
+
+    ctx.restore();
+  }
+
+  /* ---------- 캔버스별 상태 ---------- */
+  function Watch(cv, getState) {
+    var self = { cv: cv, tilt: 0, target: 0, drag: null, visible: true, ready: false };
+    cv._prep = function () {
+      var p = prep(cv);
+      self.w = p.w; self.h = p.h; self.ctx = p.ctx; self.ready = true;
+    };
+    cv._prep();
+    window.addEventListener('resize', function () { cv._prep(); }, { passive: true });
+
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (es) { self.visible = es[0].isIntersecting; }).observe(cv);
+    }
+
+    cv.style.touchAction = 'none';
+    cv.addEventListener('pointerdown', function (e) {
+      self.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: null, last: e.clientX };
+      try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!self.drag || e.pointerId !== self.drag.id) return;
+      var dx = e.clientX - self.drag.last;
+      var adx = Math.abs(e.clientX - self.drag.x), ady = Math.abs(e.clientY - self.drag.y);
+      if (!self.drag.axis) {
+        if (adx + ady < 6) return;
+        self.drag.axis = adx > ady ? 'x' : 'y';
+      }
+      if (self.drag.axis === 'x') {
+        e.preventDefault();
+        self.target = clamp(self.target + dx / 320, -1, 1);
+        self.drag.last = e.clientX;
+      } else if (e.pointerType !== 'mouse') {
+        /* 세로로 민 손가락은 페이지 스크롤 */
+        e.preventDefault();
+        window.scrollBy(0, -(e.clientY - self.drag.last));
+        self.drag.last = e.clientY;
+      }
+    }, { passive: false });
+    function up() {
+      if (!self.drag) return;
+      self.drag = null;
+      self.target = 0;   /* 놓으면 정면으로 */
+    }
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+
+    self.tick = function () {
+      self.tilt = lerp(self.tilt, self.target, 0.12);
+      if (self.visible && self.ready) drawWatch(self.ctx, self.w, self.h, getState(), self.tilt);
+    };
+    return self;
+  }
+
+  var watches = [];
+  var heroCv = doc.getElementById('watchHero');
+  var mainCv = doc.getElementById('watchMain');
+  if (heroCv) watches.push(Watch(heroCv, function () { return state; }));
+  if (mainCv) watches.push(Watch(mainCv, function () { return state; }));
+
+  var lastDraw = 0;
+  function loop(t) {
+    if (t - lastDraw > 33) {
+      lastDraw = t;
+      for (var i = 0; i < watches.length; i++) watches[i].tick();
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  /* ---------- 컨피규레이터 ---------- */
+  var totalEl = doc.getElementById('total');
+  var optEl = doc.getElementById('optSum');
+  var addBtn = doc.getElementById('addBtn');
+  var groupLabels = {
+    'case': ['cfgCase', 'label'], dial: ['cfgDial', 'label'], size: ['cfgSize', 'size']
+  };
+  var nameEls = {
+    'case': 'caseName', dial: 'dialName', strap: 'strapName', size: 'sizeName'
+  };
+  var krMap = {
+    steel: '스틸', gold: '옐로 골드', titanium: '티타늄',
+    onyx: '오닉스', ivory: '아이보리', midnight: '미드나이트',
+    leather: '카프 레더', bracelet: '밀라네즈',
+    '38': '38mm', '40': '40mm', '42': '42mm'
+  };
+
+  function optionSum() {
+    var sum = 0;
+    doc.querySelectorAll('.opt').forEach(function (group) {
+      var key = group.getAttribute('data-group');
+      var sel = group.querySelector('.chip.is-sel');
+      if (sel) sum += parseInt(sel.getAttribute('data-add'), 10) || 0;
+      if (key === 'size') state.size = sel ? sel.getAttribute('data-val') : '40';
+    });
+    return sum;
+  }
+  function refresh() {
+    var add = optionSum();
+    var total = BASE + add;
+    if (totalEl) totalEl.textContent = '₩' + total.toLocaleString('ko-KR');
+    if (optEl) optEl.textContent = '₩' + add.toLocaleString('ko-KR');
+    var c = doc.getElementById('cfgCase'), dl = doc.getElementById('cfgDial'), sz = doc.getElementById('cfgSize');
+    if (c) c.textContent = CASES[state['case']].label;
+    if (dl) dl.textContent = DIALS[state.dial].label;
+    if (sz) sz.textContent = state.size + 'mm';
+    Object.keys(nameEls).forEach(function (k) {
+      var el = doc.getElementById(nameEls[k]);
+      if (el) el.textContent = krMap[state[k]] || state[k];
+    });
+  }
+
+  doc.querySelectorAll('.opt').forEach(function (group) {
+    var key = group.getAttribute('data-group');
+    group.querySelectorAll('.chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        group.querySelectorAll('.chip').forEach(function (k) {
+          k.classList.remove('is-sel');
+          k.setAttribute('aria-pressed', 'false');
+        });
+        chip.classList.add('is-sel');
+        chip.setAttribute('aria-pressed', 'true');
+        state[key] = chip.getAttribute('data-val');
+        refresh();
+      });
+    });
+  });
+
+  doc.getElementById('resetBtn').addEventListener('click', function () {
+    doc.querySelectorAll('.opt').forEach(function (group) {
+      var first = group.querySelector('.chip');
+      group.querySelectorAll('.chip').forEach(function (k) {
+        k.classList.remove('is-sel');
+        k.setAttribute('aria-pressed', 'false');
+      });
+      first.classList.add('is-sel');
+      first.setAttribute('aria-pressed', 'true');
+      state[group.getAttribute('data-group')] = first.getAttribute('data-val');
+    });
+    refresh();
+  });
+  refresh();
+
+  /* ---------- 장바구니 ---------- */
+  var cart = [];
+  var bag = doc.getElementById('bag');
+  var scrim = doc.getElementById('bagScrim');
+  var bagBody = doc.getElementById('bagBody');
+  var bagTotal = doc.getElementById('bagTotal');
+  var bagCount = doc.getElementById('bagCount');
+  var bagBtn = doc.getElementById('bagBtn');
+  var bagFine = doc.getElementById('bagFine');
+
+  function openBag(on) {
+    if (!bag) return;
+    bag.classList.toggle('is-on', on);
+    bag.setAttribute('aria-hidden', on ? 'false' : 'true');
+    if (scrim) {
+      if (on) { scrim.hidden = false; requestAnimationFrame(function () { scrim.classList.add('is-on'); }); }
+      else { scrim.classList.remove('is-on'); setTimeout(function () { scrim.hidden = true; }, 400); }
+    }
+    if (on) {
+      var c = doc.getElementById('bagClose');
+      if (c) c.focus();
+    }
+  }
+  function specText(it) {
+    return CASES[it['case']].label + ' · ' + DIALS[it.dial].label + ' · ' + it.strap.toUpperCase() + ' · ' + it.size + 'mm';
+  }
+  function renderBag() {
+    if (!bagBody) return;
+    if (!cart.length) {
+      bagBody.innerHTML = '<p class="bag__empty">아직 담긴 시계가 없습니다.<br>컨피규레이터에서 사양을 고른 뒤 담아보세요.</p>';
+    } else {
+      bagBody.innerHTML = cart.map(function (it, i) {
+        var d = DIALS[it.dial];
+        return '<div class="bagitem">' +
+          '<div class="bagitem__sw" style="--d:' + d.a + '"></div>' +
+          '<div><h3>AU-01</h3>' +
+          '<p>' + specText(it) + '</p>' +
+          '<div class="bagitem__row">' +
+          '<span class="qty"><button type="button" data-dec="' + i + '" aria-label="수량 줄이기">−</button><span>' + it.qty + '</span><button type="button" data-inc="' + i + '" aria-label="수량 늘리기">+</button></span>' +
+          '<b>₩' + (it.price * it.qty).toLocaleString('ko-KR') + '</b>' +
+          '</div></div></div>';
+      }).join('');
+    }
+    var total = cart.reduce(function (s, it) { return s + it.price * it.qty; }, 0);
+    var count = cart.reduce(function (s, it) { return s + it.qty; }, 0);
+    if (bagTotal) bagTotal.textContent = '₩' + total.toLocaleString('ko-KR');
+    if (bagCount) bagCount.textContent = String(count);
+    if (bagFine) {
+      bagFine.textContent = cart.length
+        ? '데모입니다. 실제 결제·배송은 일어나지 않습니다.'
+        : '데모입니다. 실제 결제·배송은 일어나지 않습니다.';
+    }
+  }
+  if (bagBody) {
+    bagBody.addEventListener('click', function (e) {
+      var inc = e.target.closest('[data-inc]');
+      var dec = e.target.closest('[data-dec]');
+      if (inc) {
+        var i1 = +inc.getAttribute('data-inc');
+        cart[i1].qty = Math.min(9, cart[i1].qty + 1);
+        renderBag();
+      } else if (dec) {
+        var i2 = +dec.getAttribute('data-dec');
+        cart[i2].qty -= 1;
+        if (cart[i2].qty <= 0) cart.splice(i2, 1);
+        renderBag();
+      }
+    });
+  }
+  if (addBtn) {
+    addBtn.addEventListener('click', function () {
+      var price = BASE + optionSum();
+      var key = [state['case'], state.dial, state.strap, state.size].join('|');
+      var found = cart.filter(function (it) { return it.key === key; })[0];
+      if (found) found.qty = Math.min(9, found.qty + 1);
+      else cart.push({ key: key, 'case': state['case'], dial: state.dial, strap: state.strap, size: state.size, price: price, qty: 1 });
+      renderBag();
+      openBag(true);
+      if (bagBtn) {
+        bagBtn.classList.add('bump');
+        setTimeout(function () { bagBtn.classList.remove('bump'); }, 320);
+      }
+    });
+  }
+  if (bagBtn) bagBtn.addEventListener('click', function () { openBag(!bag.classList.contains('is-on')); });
+  var bagClose = doc.getElementById('bagClose');
+  if (bagClose) bagClose.addEventListener('click', function () { openBag(false); });
+  if (scrim) scrim.addEventListener('click', function () { openBag(false); });
+  doc.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && bag && bag.classList.contains('is-on')) openBag(false);
+  });
+  var checkout = doc.getElementById('checkout');
+  if (checkout) {
+    checkout.addEventListener('click', function () {
+      if (!cart.length) {
+        if (bagFine) bagFine.textContent = '담긴 시계가 없습니다. 먼저 사양을 골라 담아주세요.';
+        return;
+      }
+      checkout.disabled = true;
+      checkout.textContent = '데모 완료';
+      if (bagFine) bagFine.textContent = '✓ 데모 주문이 완료된 것처럼 표시했습니다. 실제 결제는 일어나지 않습니다.';
+    });
+  }
+  renderBag();
+
+  /* ---------- 커서 / 등장 / 라인 ---------- */
+  requestAnimationFrame(function () { doc.body.classList.add('is-ready'); });
+
+  var cursor = doc.getElementById('cursor');
+  var cp = { x: -100, y: -100, tx: -100, ty: -100 };
+  if (fine() && cursor) {
+    cursor.style.display = 'block';
+    window.addEventListener('pointermove', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      cp.tx = e.clientX; cp.ty = e.clientY;
+    }, { passive: true });
+    doc.addEventListener('pointerover', function (e) {
+      cursor.classList.toggle('is-big', !!e.target.closest('canvas, .btn, .chip'));
+    });
+    (function cur() {
+      cp.x = lerp(cp.x, cp.tx, 0.22); cp.y = lerp(cp.y, cp.ty, 0.22);
+      cursor.style.transform = 'translate3d(' + cp.x.toFixed(1) + 'px,' + cp.y.toFixed(1) + 'px,0)';
+      requestAnimationFrame(cur);
+    })();
+  }
+
+  var reveals = [].slice.call(doc.querySelectorAll('[data-reveal], .craft__line'));
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.2, rootMargin: '0px 0px -8% 0px' });
+    reveals.forEach(function (el) { io.observe(el); });
+  } else reveals.forEach(function (el) { el.classList.add('is-in'); });
+
+  /* 디버그 훅 (검수용) */
+  window.__AURUM__ = {
+    get state() { return state; },
+    get cart() { return cart; },
+    get price() { return BASE + optionSum(); }
+  };
+})();
+
+</script>
+</body>
+</html>
