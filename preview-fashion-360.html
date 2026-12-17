@@ -2031,7 +2031,7 @@ const TT = (function () {
   let root = null, imgA = null, imgB = null;
   let curA = '', curB = '', alpha = 0, lh = 0, lw = 0, left = 0, top = 0;
   let st = { mode: 'rail', viewT: 0, yaw: 0, focus: 0, visH: 1, W: 1, H: 1 };
-  let curGid = '', lastFilter = '';
+  let curGid = '', lastFilter = '', lastT = 0, lastYaw = 0, motion = 0;
   const preloaded = {};
 
   function smoothstep(e0, e1, x) {
@@ -2114,6 +2114,18 @@ const TT = (function () {
     root.style.width = lw.toFixed(1) + 'px';
     root.style.height = lh.toFixed(1) + 'px';
 
+    /* 회전 중에는 넓게 디졸브(손에 붙는 느낌), 멈추면 좁게(항상 선명한 사진) */
+    const now = performance.now();
+    const dt = Math.min(0.08, Math.max(0.004, (now - lastT) / 1000));
+    lastT = now;
+    let dy = st.yaw - lastYaw;
+    if (Math.abs(dy) > Math.PI) dy = 0;
+    lastYaw = st.yaw;
+    const speed = Math.abs(dy) / dt;
+    const mTarget = (st.dragging || speed > 0.45) ? 1 : 0;
+    motion += (mTarget - motion) * Math.min(1, dt * 7);
+    const lo = 0.80 - 0.38 * motion, hi = 0.99 - 0.37 * motion;
+
     const deg = ((st.yaw / DEG) % 360 + 360) % 360;
     const pos = deg / 45 + 0.0005;              /* 각도 경계 부동소수 오차 보정 */
     const i0 = Math.floor(pos) % 8, i1 = (i0 + 1) % 8, f = Math.max(0, pos - Math.floor(pos));
@@ -2121,7 +2133,7 @@ const TT = (function () {
     st.i0 = i0; st.f = f;
     if (curA !== fa.s) { imgA.src = fa.s; curA = fa.s; }
     if (curB !== fb.s) { imgB.src = fb.s; curB = fb.s; }
-    const t = smoothstep(0.62, 0.98, f);
+    const t = smoothstep(lo, hi, f);
     imgA.style.opacity = '1';
     imgB.style.opacity = t.toFixed(3);
   }
@@ -2150,7 +2162,7 @@ const TT = (function () {
   return {
     update, pin, setColor, prefetch,
     alpha: () => alpha,
-    frame: () => ({ gid: curGid, i0: st.i0, f: st.f, alpha, lh, lw, left, top }),
+    frame: () => ({ gid: curGid, i0: st.i0, f: st.f, alpha, lh, lw, left, top, motion, lo: 0.8 - 0.38 * motion, hi: 0.99 - 0.37 * motion }),
     ready: () => !!(root && TT_FRAMES)
   };
 })();
@@ -2418,7 +2430,7 @@ function frame(now) {
   if (!R) return;
   resize();
   const cam = cameraAndProject();
-  TT.update({ mode: S.mode, viewT: S.viewT, yaw: S.yaw, focus: S.focus, visH: cam.visH, W, H });
+  TT.update({ mode: S.mode, viewT: S.viewT, yaw: S.yaw, focus: S.focus, visH: cam.visH, W, H, dragging: S.dragging, yawV: S.yawV });
   R.begin(Math.round(W * dpr), Math.round(H * dpr));
 
   const order = [];
