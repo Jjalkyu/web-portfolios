@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>JJALKYU OS v2.6 — 인터랙티브 아카이브</title>
+<meta name="description" content="포트폴리오를 데스크톱 운영체제로. 아이콘을 열고, 터미널에 명령을 입력하고, 창을 끌어보세요. 가상 브랜드 데모 사이트입니다.">
+<meta name="theme-color" content="#07080d">
+<style>
+:root{
+  --bar: rgba(12,15,22,.62);
+  --glass: rgba(20,24,34,.78);
+  --line: rgba(160,190,255,.16);
+  --ink: #e8eefc;
+  --dim: #8f9cb5;
+  --acc: #6ea8ff;
+  --mono: ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono",monospace;
+  --sans: -apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#05060a}
+body{font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased;word-break:keep-all;overscroll-behavior:none}
+button{font-family:inherit;color:inherit}
+.os{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+
+/* ── wallpaper ── */
+.wall{position:absolute;inset:0;background:
+  radial-gradient(58% 52% at 18% 8%, #1b2b57 0%, transparent 62%),
+  radial-gradient(48% 55% at 88% 88%, #0b3f44 0%, transparent 62%),
+  radial-gradient(40% 40% at 62% 22%, #2a1a44 0%, transparent 60%),
+  linear-gradient(165deg,#070910 0%,#0a0d16 55%,#05070c 100%);
+  background-color:#05070c}
+.wall::after{content:"";position:absolute;inset:-20%;
+  background:conic-gradient(from 210deg at 30% 40%, rgba(88,140,255,.06), transparent 30%, rgba(0,220,190,.05) 60%, transparent 80%);
+  filter:blur(40px);animation:drift 26s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(4%, -3%, 0) scale(1.06)}}
+.wall-grid{position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(140,180,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(140,180,255,.045) 1px,transparent 1px);
+  background-size:64px 64px;
+  mask-image:radial-gradient(circle at 50% 45%,#000 30%,transparent 78%)}
+.vignette{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 180px 40px rgba(0,0,0,.62)}
+
+/* ── menubar ── */
+.menubar{position:relative;z-index:40;flex:none;height:32px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 12px;background:rgba(8,10,16,.72);backdrop-filter:blur(18px);border-bottom:1px solid rgba(150,180,255,.12);
+  font-family:var(--mono);font-size:11px;letter-spacing:.02em}
+.mb-l{display:flex;align-items:center;gap:10px}
+.mb-logo{width:13px;height:13px;border-radius:4px;background:linear-gradient(140deg,#8fb8ff,#3d6dff 55%,#00d6b0);
+  box-shadow:0 0 12px rgba(96,150,255,.7);display:inline-block}
+.mb-l b{font-weight:700;letter-spacing:.04em}
+.mb-l i{font-style:normal;color:#6f7c96;font-size:9px;padding:1px 5px;border:1px solid rgba(150,180,255,.2);border-radius:4px}
+.mb-menu{display:flex;gap:2px;margin-left:6px}
+.mb-menu button{background:none;border:0;font-size:11px;color:#b9c5da;padding:3px 9px;border-radius:5px;cursor:pointer}
+.mb-menu button:hover{background:rgba(140,180,255,.14);color:#fff}
+.mb-r{display:flex;align-items:center;gap:12px;color:#c3cfe4;font-size:10.5px}
+.mb-clock{font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.mb-sig{display:inline-flex;align-items:flex-end;gap:2px;height:9px}
+.mb-sig i{width:2px;background:#c3cfe4;border-radius:1px}
+.mb-sig i:nth-child(1){height:3px;opacity:.55}
+.mb-sig i:nth-child(2){height:6px;opacity:.8}
+.mb-sig i:nth-child(3){height:9px}
+.mb-wifi{width:13px;height:10px;display:inline-block;
+  background:radial-gradient(circle at 50% 100%, transparent 34%, #c3cfe4 36% 44%, transparent 46% 56%, #c3cfe4 58% 66%, transparent 68%)}
+.mb-bat{width:18px;height:9px;border:1px solid #c3cfe4;border-radius:2px;padding:1px;display:inline-block;position:relative}
+.mb-bat::after{content:"";position:absolute;right:-3px;top:2px;width:2px;height:3px;background:#c3cfe4;border-radius:0 1px 1px 0}
+.mb-bat b{display:block;height:100%;width:78%;background:#7fe0a8;border-radius:1px}
+
+/* ── desk ── */
+.desk{position:relative;flex:1;min-height:0;overflow:hidden;z-index:10}
+.icons{position:absolute;left:18px;top:20px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.dicon{width:92px;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;
+  padding:7px 4px 6px;border-radius:8px;cursor:pointer;color:#e9effc;font-size:10.5px;line-height:1.25;
+  text-shadow:0 1px 4px rgba(0,0,0,.7);transition:background .18s}
+.dicon:hover{background:rgba(140,180,255,.12)}
+.dicon:active .gi{transform:scale(.94)}
+.gi{width:46px;height:46px;display:grid;place-items:center;transition:transform .15s}
+.gi svg{width:100%;height:100%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+.hint{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-family:var(--mono);font-size:9.5px;
+  letter-spacing:.08em;color:rgba(190,205,230,.45);white-space:nowrap;pointer-events:none}
+
+.widget{position:absolute;left:22px;bottom:88px;width:196px;padding:11px 12px;z-index:2;
+  background:rgba(14,18,27,.55);border:1px solid rgba(150,185,255,.16);border-radius:10px;
+  backdrop-filter:blur(14px);font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:#a9b6cc}
+.wd-h{display:flex;justify-content:space-between;font-size:8px;letter-spacing:.24em;color:#7f8da8;
+  border-bottom:1px solid rgba(150,185,255,.14);padding-bottom:7px;margin-bottom:8px}
+.wd-h span{color:#5fd6a8}
+.wd-row{display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.wd-row span{width:26px;color:#7f8da8}
+.wd-row i{flex:1;height:3px;background:rgba(150,185,255,.14);border-radius:2px;overflow:hidden}
+.wd-row b{display:block;height:100%;background:linear-gradient(90deg,#4d8dff,#5fd6a8);border-radius:2px}
+.wd-row em{font-style:normal;width:36px;text-align:right;color:#c9d6ea}
+.wd-f{border-top:1px solid rgba(150,185,255,.14);padding-top:7px;margin-top:8px;font-size:7.5px;
+  letter-spacing:.14em;color:#6d7b93}
+
+.mhome{display:none}
+
+/* ── windows ── */
+.winlayer{position:absolute;inset:0;pointer-events:none}
+.win{position:absolute;left:0;top:0;display:flex;flex-direction:column;pointer-events:auto;
+  background:var(--glass);backdrop-filter:blur(22px) saturate(1.3);
+  border:1px solid rgba(170,200,255,.22);border-radius:11px;overflow:hidden;
+  box-shadow:0 30px 70px -20px rgba(0,0,0,.85),0 0 0 .5px rgba(255,255,255,.06) inset,0 1px 0 rgba(255,255,255,.13) inset;
+  animation:winIn .28s cubic-bezier(.2,.9,.3,1) both}
+@keyframes winIn{from{opacity:0;transform:scale(.96) translateY(8px)}to{opacity:1;transform:none}}
+.win.focus{border-color:rgba(150,195,255,.42);box-shadow:0 34px 80px -18px rgba(0,0,0,.9),0 0 0 1px rgba(120,170,255,.18),0 1px 0 rgba(255,255,255,.16) inset}
+.win.max{border-radius:0}
+.win.min{display:none}
+.win-bar{flex:none;height:34px;display:flex;align-items:center;gap:10px;padding:0 12px;
+  background:linear-gradient(180deg,rgba(60,72,96,.55),rgba(28,34,48,.55));
+  border-bottom:1px solid rgba(160,190,255,.14);cursor:grab;user-select:none;touch-action:none}
+.win-bar:active{cursor:grabbing}
+.dots{display:flex;gap:6px}
+.dots i{width:10px;height:10px;border-radius:50%;display:block;cursor:pointer;transition:filter .2s}
+.d-r{background:#ff5f57}.d-y{background:#febc2e}.d-g{background:#28c840}
+.dots i:hover{filter:brightness(1.3)}
+.win-t{flex:1;text-align:center;font-family:var(--mono);font-size:11px;color:#cfd9ec;letter-spacing:.04em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win-ic{font-family:var(--mono);font-size:10px;color:#7d8aa2}
+.win-body{flex:1;min-height:0;position:relative;overflow:auto;padding:16px 18px}
+.win-body::-webkit-scrollbar{width:8px}
+.win-body::-webkit-scrollbar-thumb{background:rgba(150,180,255,.25);border-radius:4px}
+
+/* about */
+.about{font-family:var(--mono);font-size:11.5px;line-height:1.75;color:#c9d5e8}
+.ab-head{display:flex;gap:14px;align-items:center;margin-bottom:16px}
+.ab-ava{width:56px;height:56px;flex:none;border-radius:14px;display:grid;place-items:center;
+  background:linear-gradient(145deg,#2c3f6e,#101828);border:1px solid rgba(150,190,255,.3);
+  font-weight:800;font-size:19px;color:#a9c6ff;letter-spacing:-.02em}
+.ab-head h2{margin:0;font-family:var(--sans);font-size:19px;letter-spacing:-.02em;font-weight:700}
+.ab-sub{margin:2px 0 0;font-size:11px;color:#9fb0cc}
+.ab-loc{margin:4px 0 0;font-size:8.5px;letter-spacing:.16em;color:#5fd6a8}
+.ab-code{margin:0 0 4px;font-size:10.5px;line-height:1.78;color:#a9b8d2;white-space:pre-wrap;border-left:2px solid rgba(110,168,255,.4);padding-left:12px}
+.ab-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.ab-stats div{border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center;background:rgba(120,160,255,.05)}
+.ab-stats b{display:block;font-family:var(--sans);font-size:20px;color:#dbe8ff}
+.ab-stats span{font-size:8px;letter-spacing:.14em;color:#7f8da8}
+
+/* terminal */
+.term-body{padding:12px 14px;background:rgba(5,8,12,.86);display:flex;flex-direction:column;cursor:text}
+.term-out{flex:1;overflow:auto;font-family:var(--mono);font-size:11.5px;line-height:1.62;color:#a8e6c4;white-space:pre-wrap;word-break:break-word}
+.term-out::-webkit-scrollbar{width:6px}
+.term-out::-webkit-scrollbar-thumb{background:rgba(120,255,190,.2)}
+.tline{color:#9fe3bd}
+.tline.err{color:#ff8b8b}
+.tline.dim{color:#5f7286}
+.tline.cmd{color:#dfeaff}
+.term-line{display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:11.5px;padding-top:6px}
+.ps1{color:#6ea8ff;white-space:nowrap}
+.ps1 b{color:#5fd6a8;font-weight:400}
+.term-line input{flex:1;min-width:0;background:none;border:0;outline:none;color:#e6f2ff;font-family:var(--mono);font-size:11.5px;caret-color:#5fd6a8}
+
+/* viewer */
+.viewer{padding:0;display:flex;flex-direction:column;background:radial-gradient(70% 70% at 50% 40%,#0b1424,#060a11)}
+#viewCanvas{flex:1;min-height:0;width:100%;display:block;touch-action:none;cursor:grab}
+#viewCanvas.drag{cursor:grabbing}
+.view-tool,.paint-tool{flex:none;display:flex;align-items:center;gap:6px;padding:7px 10px;border-top:1px solid var(--line);background:rgba(12,16,24,.7)}
+.vbtn{background:rgba(120,160,255,.08);border:1px solid rgba(150,180,255,.22);color:#b9c8e0;font-family:var(--mono);
+  font-size:9px;letter-spacing:.1em;padding:5px 9px;border-radius:5px;cursor:pointer;transition:.18s}
+.vbtn:hover{background:rgba(120,160,255,.2);color:#fff}
+.vbtn.on{background:rgba(110,168,255,.28);border-color:rgba(150,195,255,.6);color:#fff}
+.vsp{flex:1}
+
+/* paint */
+.paint{padding:0;display:flex;flex-direction:column;background:#f7f5ff}
+#paintCanvas{flex:1;min-height:0;width:100%;display:block;touch-action:none;cursor:crosshair;background:#fff}
+.swatch{width:20px;height:20px;border-radius:50%;border:2px solid rgba(0,0,0,.15);background:var(--c);cursor:pointer;padding:0}
+.swatch.on{box-shadow:0 0 0 2px #3d6dff;border-color:#fff}
+
+/* works */
+.works{padding:14px 16px}
+.wk-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.wk-head b{font-size:15px;letter-spacing:-.02em}
+.wk-head span{font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--dim)}
+.wk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.wk{background:rgba(120,160,255,.06);border:1px solid var(--line);border-radius:8px;padding:0;overflow:hidden;
+  cursor:pointer;text-align:left;transition:.2s;display:flex;flex-direction:column}
+.wk:hover{transform:translateY(-2px);border-color:rgba(150,200,255,.5);background:rgba(120,160,255,.12)}
+.wk .th{height:70px;position:relative;overflow:hidden}
+.wk .th i{position:absolute;inset:0}
+.wk .nm{padding:7px 9px;font-size:11px;font-weight:600;letter-spacing:-.01em}
+.wk .yr{font-family:var(--mono);font-size:8px;color:var(--dim);padding:0 9px 8px;letter-spacing:.1em}
+.th-1{background:linear-gradient(120deg,#1b3f6e,#4f8cff 60%,#0a2340)}
+.th-2{background:conic-gradient(from 40deg,#ff6b6b,#ffd93d,#6bcB77,#4d96ff,#ff6b6b)}
+.th-3{background:repeating-linear-gradient(45deg,#101319 0 8px,#1d2431 8px 16px)}
+.th-4{background:radial-gradient(circle at 30% 30%,#ffb86b,#7a2ff7 70%)}
+.th-5{background:linear-gradient(160deg,#0f2f2a,#00d6b0 90%)}
+.th-6{background:radial-gradient(circle at 70% 30%,#fff 0 8%,#b388ff 9% 40%,#1a1030 70%)}
+
+/* project */
+.proj{padding:14px 16px;font-size:12px;line-height:1.7;color:#c6d3e8}
+.proj-art{height:130px;border-radius:8px;margin-bottom:12px;position:relative;overflow:hidden;border:1px solid var(--line)}
+.proj-meta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;letter-spacing:.12em;color:#7f8da8;margin-bottom:8px}
+.proj-meta b{color:#5fd6a8}
+.proj p{margin:0 0 14px}
+.proj-facts{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:12px}
+.proj-facts div{background:rgba(16,20,30,.72);padding:7px 9px;display:flex;flex-direction:column;gap:1px}
+.proj-facts span{font-family:var(--mono);font-size:7.5px;letter-spacing:.14em;color:#6d7b93}
+.proj-facts b{font-size:10.5px;font-weight:500;color:#c9d6ea}
+.proj-links{display:flex;justify-content:space-between;font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;color:#6d7b93;border-top:1px solid var(--line);padding-top:10px}
+
+/* ── dock ── */
+.dock{position:relative;z-index:30;flex:none;align-self:center;display:flex;align-items:flex-end;gap:6px;
+  padding:7px 10px;margin-bottom:10px;border-radius:19px;
+  background:rgba(14,18,26,.6);backdrop-filter:blur(20px) saturate(1.4);
+  border:1px solid rgba(160,195,255,.2);box-shadow:0 16px 40px -10px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.1) inset}
+.dock-i{background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;position:relative}
+.dg{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;font-family:var(--mono);font-size:15px;
+  color:#fff;transition:transform .18s cubic-bezier(.2,.9,.3,1.4),filter .18s;
+  box-shadow:0 6px 14px rgba(0,0,0,.45),0 1px 0 rgba(255,255,255,.22) inset;border:1px solid rgba(255,255,255,.13)}
+.dock-i em{position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%) translateY(4px);opacity:0;
+  font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.06em;background:rgba(10,14,22,.94);
+  border:1px solid rgba(150,185,255,.28);color:#dbe6f8;padding:3px 7px;border-radius:4px;white-space:nowrap;
+  pointer-events:none;transition:.18s}
+.dock-i:hover em{opacity:1;transform:translateX(-50%)}
+.dock-i:hover .dg{transform:translateY(-8px) scale(1.14)}
+.dock-i:active .dg{transform:translateY(-3px) scale(1.0)}
+.dock-i::after{content:"";width:4px;height:4px;border-radius:50%;background:transparent;transition:.2s}
+.dock-i.running::after{background:#8fb8ff;box-shadow:0 0 8px #6ea8ff}
+.dg-about{background:linear-gradient(150deg,#e8eeff,#b7c6e6);color:#25314a;font-weight:800;font-size:19px}
+.dg-term{background:linear-gradient(150deg,#20283a,#0a0d13);color:#5ef0b0;font-weight:700;font-size:14px}
+.dg-works{background:linear-gradient(150deg,#4f86ff,#2f4dd0);position:relative}
+.dg-works::before{content:"";position:absolute;left:9px;top:14px;width:26px;height:18px;border-radius:2px;background:#dbe8ff;
+  box-shadow:0 -4px 0 -1px #dbe8ff}
+.dg-3d{background:linear-gradient(150deg,#2b4a7d,#101a2c);color:#8fc2ff;font-size:19px}
+.dg-paint{background:linear-gradient(150deg,#fff,#dcd6ff);color:#6b4fd2;font-size:19px}
+.dg-trash{background:linear-gradient(150deg,#3a4256,#191d27);font-size:15px;filter:grayscale(.2)}
+.dock-sep{width:1px;height:34px;background:rgba(160,195,255,.2);margin:0 3px;align-self:center}
+
+/* ── mobile ── */
+@media (max-width:760px){
+  .mb-menu{display:none}
+  .mb-l b{font-size:10px}
+  .icons{left:8px;top:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;right:8px}
+  .dicon{width:auto;font-size:9.5px;padding:6px 2px}
+  .gi{width:40px;height:40px}
+  .hint{display:none}
+  .widget{display:none}
+  .mhome{display:block;position:absolute;left:16px;right:16px;bottom:74px;z-index:2;padding:16px 16px 14px;
+    background:rgba(14,18,27,.5);border:1px solid rgba(150,185,255,.16);border-radius:14px;backdrop-filter:blur(16px)}
+  .mh-d{font-family:var(--mono);font-size:9px;letter-spacing:.18em;color:#8fa3c0}
+  .mh-t{margin-top:8px;font-size:21px;font-weight:700;letter-spacing:-.03em;color:#eaf1ff}
+  .mhome p{margin:7px 0 12px;font-size:11px;line-height:1.6;color:#a6b6ce}
+  .mh-s{display:flex;gap:8px;font-family:var(--mono);font-size:7.5px;letter-spacing:.12em;color:#6d7b93;
+    border-top:1px solid rgba(150,185,255,.14);padding-top:9px}
+  .mh-s .on{color:#5fd6a8;margin-left:auto}
+  .dock{gap:4px;padding:6px 7px;margin-bottom:8px;max-width:calc(100vw - 16px)}
+  .dg{width:38px;height:38px;border-radius:9px;font-size:13px}
+  .dock-i em{display:none}
+  .win{left:8px!important;top:8px!important;width:calc(100% - 16px)!important;height:calc(100% - 16px)!important;
+    border-radius:12px}
+  .win-bar{cursor:default}
+  .ab-code{font-size:9.5px}
+  .works{padding:12px}
+  .wk-grid{grid-template-columns:repeat(2,1fr)}
+  .wk .th{height:56px}
+  .term-out{font-size:10.5px}
+  .view-tool,.paint-tool{flex-wrap:wrap;gap:5px}
+  .vbtn{font-size:8px;padding:4px 7px}
+}
+@media (prefers-reduced-motion:reduce){
+  .wall::after{animation:none}
+  .win{animation:none}
+}
+
+</style>
+<!-- 배포용 단일 파일: 외부 CSS/JS/폰트/CDN 의존성 0. 파일 하나로 오프라인 동작. -->
+</head>
+<body>
+<div class="os" id="os">
+  <div class="wall" aria-hidden="true"></div>
+  <div class="wall-grid" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <header class="menubar">
+    <div class="mb-l">
+      <span class="mb-logo" aria-hidden="true"></span>
+      <b>JJALKYU OS</b><i>v2.6</i>
+      <nav class="mb-menu" id="mbMenu">
+        <button type="button" data-act="about">파일</button>
+        <button type="button" data-act="works">편집</button>
+        <button type="button" data-act="viewer">보기</button>
+        <button type="button" data-act="paint">윈도우</button>
+        <button type="button" data-act="term">도움말</button>
+      </nav>
+    </div>
+    <div class="mb-r">
+      <span class="mb-sig" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="mb-wifi" aria-hidden="true"></span>
+      <span class="mb-bat" aria-hidden="true"><b></b></span>
+      <span id="clock" class="mb-clock">--:--</span>
+    </div>
+  </header>
+
+  <main class="desk" id="desk">
+    <div class="icons" id="icons">
+      <button type="button" class="dicon" data-app="about">
+        <span class="gi gi-txt" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M7 3h13l5 5v21H7z" fill="#dbe4ff" stroke="#7f8db3"/><path d="M20 3v6h5" fill="none" stroke="#7f8db3"/><path d="M10 13h12M10 17h12M10 21h8" stroke="#5b6b96" stroke-width="1.6"/></svg></span>
+        <span>About.txt</span>
+      </button>
+      <button type="button" class="dicon" data-app="term">
+        <span class="gi gi-term" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="2" y="4" width="28" height="24" rx="3" fill="#0c0f14" stroke="#3a4457"/><path d="M7 12l4 4-4 4M14 21h8" stroke="#5ef0b0" stroke-width="2" fill="none" stroke-linecap="round"/></svg></span>
+        <span>Terminal.sh</span>
+      </button>
+      <button type="button" class="dicon" data-app="viewer">
+        <span class="gi gi-3d" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3l11 6.5v13L16 29 5 22.5v-13z" fill="#16233c" stroke="#6ea8ff"/><path d="M16 3v26M5 9.5l11 6.5 11-6.5" fill="none" stroke="#6ea8ff"/></svg></span>
+        <span>3D_Viewer.app</span>
+      </button>
+      <button type="button" class="dicon" data-app="paint">
+        <span class="gi gi-paint" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="22" rx="3" fill="#f4f1ff" stroke="#8d86b8"/><circle cx="10" cy="12" r="2.4" fill="#ff5f6d"/><circle cx="17" cy="10" r="2.4" fill="#ffc371"/><circle cx="23" cy="14" r="2.4" fill="#4facfe"/><path d="M6 24c4-6 8-2 12-6s6 2 8 4" fill="none" stroke="#6b5bd2" stroke-width="2"/></svg></span>
+        <span>Paint_Canvas.app</span>
+      </button>
+      <button type="button" class="dicon" data-app="works">
+        <span class="gi gi-folder" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M3 8h9l3 3h14v16H3z" fill="#3d6dff" stroke="#7fa2ff"/><path d="M3 11h26" stroke="#8fb0ff"/></svg></span>
+        <span>Works/</span>
+      </button>
+    </div>
+
+    <div class="hint" id="hint">아이콘을 눌러 열기 · 창 제목줄을 잡아 움직이기 · 아래 독에서도 실행</div>
+
+    <div class="mhome" aria-hidden="true">
+      <div class="mh-d" id="mhDate">2026년 12월 17일</div>
+      <div class="mh-t">짤큐의 스튜디오</div>
+      <p>인터랙티브 디자이너 · 프론트엔드<br>2019—2026 · 34 projects · 11 brands</p>
+      <div class="mh-s"><span>SEOUL</span><span>GMT+9</span><span class="on">OPEN FOR WORK</span></div>
+    </div>
+    <div class="widget" aria-hidden="true">
+      <div class="wd-h">SYSTEM<span>v2.6</span></div>
+      <div class="wd-row"><span>CPU</span><i><b style="width:38%"></b></i><em>38%</em></div>
+      <div class="wd-row"><span>MEM</span><i><b style="width:62%"></b></i><em>9.8G</em></div>
+      <div class="wd-row"><span>NET</span><i><b style="width:24%"></b></i><em>2.1M/s</em></div>
+      <div class="wd-f">34 PROJECTS · 0 LIBRARIES</div>
+    </div>
+    <div class="winlayer" id="winlayer"></div>
+  </main>
+
+  <nav class="dock" id="dock" aria-label="독">
+    <button type="button" class="dock-i" data-app="about" data-label="About.txt"><span class="dg dg-about">A</span><em>About</em></button>
+    <button type="button" class="dock-i" data-app="term" data-label="Terminal"><span class="dg dg-term">&gt;_</span><em>Terminal</em></button>
+    <button type="button" class="dock-i" data-app="works" data-label="Works"><span class="dg dg-works"></span><em>Works</em></button>
+    <button type="button" class="dock-i" data-app="viewer" data-label="3D Viewer"><span class="dg dg-3d">◈</span><em>3D</em></button>
+    <button type="button" class="dock-i" data-app="paint" data-label="Paint"><span class="dg dg-paint">✎</span><em>Paint</em></button>
+    <span class="dock-sep" aria-hidden="true"></span>
+    <button type="button" class="dock-i" id="trashBtn" data-label="휴지통"><span class="dg dg-trash">🗑</span><em>휴지통</em></button>
+  </nav>
+</div>
+
+<!-- ── templates ── -->
+<template id="tpl-about">
+  <section class="win" data-app="about" style="width:470px;height:404px">
+    <div class="win-bar"><span class="dots"><i class="d-r"></i><i class="d-y"></i><i class="d-g"></i></span><span class="win-t">About.txt</span><span class="win-ic">⌘</span></div>
+    <div class="win-body about">
+      <div class="ab-head">
+        <div class="ab-ava" aria-hidden="true"><span>JK</span></div>
+        <div>
+          <h2>짤큐 / JJALKYU</h2>
+          <p class="ab-sub">인터랙티브 디자이너 · 프론트엔드</p>
+          <p class="ab-loc">SEOUL · GMT+9 · OPEN FOR WORK</p>
+        </div>
+      </div>
+      <pre class="ab-code">$ cat about.txt
+이름     정짤큐
+하는 일  웹 인터랙션, 브랜드 사이트, 사운드 비주얼
+도구     HTML/CSS/JS · Canvas · WebAudio · WebGL
+경력     2019—2026 · 34개 프로젝트 · 11개 브랜드
+
+"화면이 움직이는 방식이 곧 브랜드의 말투라고 믿습니다."</pre>
+      <div class="ab-stats">
+        <div><b>34</b><span>PROJECTS</span></div>
+        <div><b>11</b><span>BRANDS</span></div>
+        <div><b>0</b><span>LIBRARIES</span></div>
+      </div>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-term">
+  <section class="win" data-app="term" style="width:560px;height:380px">
+    <div class="win-bar"><span class="dots"><i class="d-r"></i><i class="d-y"></i><i class="d-g"></i></span><span class="win-t">Terminal.sh — zsh</span><span class="win-ic">⌘</span></div>
+    <div class="win-body term-body">
+      <div class="term-out" id="termOut"></div>
+      <label class="term-line">
+        <span class="ps1">jjalkyu@studio <b>~</b> %</span>
+        <input id="termIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="터미널 명령 입력">
+      </label>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-viewer">
+  <section class="win" data-app="viewer" style="width:520px;height:440px">
+    <div class="win-bar"><span class="dots"><i class="d-r"></i><i class="d-y"></i><i class="d-g"></i></span><span class="win-t">3D_Viewer.app</span><span class="win-ic">⌘</span></div>
+    <div class="win-body viewer">
+      <canvas id="viewCanvas" aria-label="3D 도형 뷰어. 드래그로 회전합니다."></canvas>
+      <div class="view-tool">
+        <button type="button" class="vbtn on" data-shape="cube">CUBE</button>
+        <button type="button" class="vbtn" data-shape="torus">TORUS</button>
+        <button type="button" class="vbtn" data-shape="pyr">PYRAMID</button>
+        <span class="vsp"></span>
+        <button type="button" class="vbtn" id="wireBtn">WIRE</button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-paint">
+  <section class="win" data-app="paint" style="width:540px;height:440px">
+    <div class="win-bar"><span class="dots"><i class="d-r"></i><i class="d-y"></i><i class="d-g"></i></span><span class="win-t">Paint_Canvas.app</span><span class="win-ic">⌘</span></div>
+    <div class="win-body paint">
+      <canvas id="paintCanvas" aria-label="그림판. 드래그해서 그립니다."></canvas>
+      <div class="paint-tool">
+        <button type="button" class="swatch on" data-c="#0b0b0b" style="--c:#0b0b0b"></button>
+        <button type="button" class="swatch" data-c="#ff4d6d" style="--c:#ff4d6d"></button>
+        <button type="button" class="swatch" data-c="#ffb703" style="--c:#ffb703"></button>
+        <button type="button" class="swatch" data-c="#06d6a0" style="--c:#06d6a0"></button>
+        <button type="button" class="swatch" data-c="#3d6dff" style="--c:#3d6dff"></button>
+        <button type="button" class="swatch" data-c="#b388ff" style="--c:#b388ff"></button>
+        <span class="vsp"></span>
+        <button type="button" class="vbtn" data-size="3">S</button>
+        <button type="button" class="vbtn on" data-size="7">M</button>
+        <button type="button" class="vbtn" data-size="16">L</button>
+        <button type="button" class="vbtn" id="eraserBtn">지우개</button>
+        <button type="button" class="vbtn" id="clearBtn">비우기</button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-works">
+  <section class="win" data-app="works" style="width:660px;height:470px">
+    <div class="win-bar"><span class="dots"><i class="d-r"></i><i class="d-y"></i><i class="d-g"></i></span><span class="win-t">Works/ — 6 items</span><span class="win-ic">⌘</span></div>
+    <div class="win-body works">
+      <div class="wk-head"><b>Works</b><span>2024 — 2026 · select a folder</span></div>
+      <div class="wk-grid" id="wkGrid"></div>
+    </div>
+  </section>
+</template>
+
+<template id="tpl-proj">
+  <section class="win" data-app="proj" style="width:470px;height:430px">
+    <div class="win-bar"><span class="dots"><i class="d-r"></i><i class="d-y"></i><i class="d-g"></i></span><span class="win-t" id="projTitle">project</span><span class="win-ic">⌘</span></div>
+    <div class="win-body proj">
+      <div class="proj-art" id="projArt"></div>
+      <div class="proj-meta"><span id="projTags"></span><b id="projYear"></b></div>
+      <p id="projDesc"></p>
+      <div class="proj-facts" id="projFacts"></div>
+      <div class="proj-links"><span>ROLE — DESIGN · BUILD</span><span>STACK — JS · CANVAS</span></div>
+    </div>
+  </section>
+</template>
+
+<script>
+/* JJALKYU OS v2.6 — window manager + apps. No libraries. */
+(() => {
+  'use strict';
+  const layer = document.getElementById('winlayer');
+  const desk = document.getElementById('desk');
+  const clockEl = document.getElementById('clock');
+  const openWins = new Map();
+  let zTop = 20, cascade = 0;
+
+  /* ── clock ── */
+  function tickClock() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    clockEl.textContent = p(d.getHours()) + ':' + p(d.getMinutes());
+    const md = document.getElementById('mhDate');
+    if (md) md.textContent = d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' +
+      ['일', '월', '화', '수', '목', '금', '토'][d.getDay()] + '요일';
+  }
+  tickClock();
+  setInterval(tickClock, 10000);
+
+  /* ── window core ── */
+  function deskRect() { return desk.getBoundingClientRect(); }
+
+  function spawn(app) {
+    const existing = openWins.get(app);
+    if (existing && existing.isConnected) {
+      existing.classList.remove('min');
+      focus(existing);
+      return existing;
+    }
+    const tpl = document.getElementById('tpl-' + app);
+    if (!tpl) return null;
+    const el = tpl.content.firstElementChild.cloneNode(true);
+    layer.appendChild(el);
+    openWins.set(app, el);
+    place(el);
+    wire(el, app);
+    focus(el);
+    launch(app, el);
+    syncDock();
+    return el;
+  }
+
+  function place(el, opts) {
+    const r = deskRect();
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const maxW = Math.max(280, r.width - 40), maxH = Math.max(240, r.height - 40);
+    if (w > maxW) el.style.width = maxW + 'px';
+    if (h > maxH) el.style.height = maxH + 'px';
+    cascade = (cascade + 1) % 5;
+    const x = Math.max(12, Math.round((r.width - Math.min(w, maxW)) / 2) + cascade * 54 - 108);
+    const y = Math.max(12, Math.round(Math.min(84, r.height * 0.1)) + cascade * 34);
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.dataset.ox = x; el.dataset.oy = y;
+    el.dataset.ow = el.style.width; el.dataset.oh = el.style.height;
+  }
+
+  function focus(el) {
+    zTop += 1;
+    el.style.zIndex = String(zTop);
+    [...layer.children].forEach((w) => w.classList.toggle('focus', w === el));
+  }
+
+  function toggleMax(el) {
+    if (el.classList.contains('max')) {
+      el.classList.remove('max');
+      el.style.left = el.dataset.ox + 'px';
+      el.style.top = el.dataset.oy + 'px';
+      el.style.width = el.dataset.ow || '';
+      el.style.height = el.dataset.oh || '';
+      sizeCanvases(el);
+    } else {
+      el.dataset.ox = el.style.left; el.dataset.oy = el.style.top;
+      el.dataset.ow = el.style.width; el.dataset.oh = el.style.height;
+      el.classList.add('max');
+      el.style.left = '0px'; el.style.top = '0px';
+      el.style.width = '100%'; el.style.height = '100%';
+      sizeCanvases(el);
+    }
+  }
+
+  function closeWin(el) {
+    const app = el.dataset.app;
+    el.remove();
+    if (app && openWins.get(app) === el) openWins.delete(app);
+    syncDock();
+  }
+
+  function wire(el, app) {
+    const bar = el.querySelector('.win-bar');
+    const [dr, dy, dg] = el.querySelectorAll('.dots i');
+    dr.addEventListener('pointerdown', (e) => e.stopPropagation());
+    dy.addEventListener('pointerdown', (e) => e.stopPropagation());
+    dg.addEventListener('pointerdown', (e) => e.stopPropagation());
+    dr.addEventListener('click', () => closeWin(el));
+    dy.addEventListener('click', () => { el.classList.add('min'); syncDock(); });
+    dg.addEventListener('click', () => toggleMax(el));
+
+    el.addEventListener('pointerdown', () => { focus(el); }, true);
+
+    let drag = null;
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.dots')) return;
+      if (window.innerWidth < 761 || el.classList.contains('max')) return;
+      const r = deskRect();
+      drag = { x: e.clientX, y: e.clientY, l: parseFloat(el.style.left) || 0, t: parseFloat(el.style.top) || 0 };
+      try { bar.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      e.preventDefault();
+    });
+    bar.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const r = deskRect();
+      const nx = Math.min(r.width - 80, Math.max(-el.offsetWidth + 80, drag.l + e.clientX - drag.x));
+      const ny = Math.min(r.height - 40, Math.max(0, drag.t + e.clientY - drag.y));
+      el.style.left = Math.round(nx) + 'px';
+      el.style.top = Math.round(ny) + 'px';
+      el.dataset.ox = el.style.left; el.dataset.oy = el.style.top;
+    });
+    const stop = () => { drag = null; };
+    bar.addEventListener('pointerup', stop);
+    bar.addEventListener('pointercancel', stop);
+    bar.addEventListener('dblclick', () => toggleMax(el));
+  }
+
+  /* ── apps ── */
+  const WORKS = [
+    { n: 'PRISM AUDIO', y: '2026', t: 'sound', th: 'th-1', c: 'PRISM AUDIO', p: '2026.02—04', d: '공간 사운드 아티스트를 위한 3D WebAudio 사이트. 드래그로 공간을 회전하고 클릭으로 화음을 울립니다.' },
+    { n: 'KRAFTWERK.KR', y: '2026', t: 'physics', th: 'th-2', c: 'KRAFTWERK', p: '2026.05—07', d: '네오-브루탈리즘 매거진. 2D 강체 물리엔진 위에서 카드를 던지고 중력을 뒤집습니다.' },
+    { n: 'TERRA ARCHIVE', y: '2025', t: 'canvas', th: 'th-3', c: 'TERRA', p: '2025.08—11', d: '무한 2D 평면 리서치 보드. 줌·패닝·미니맵으로 도면과 노트를 탐색합니다.' },
+    { n: 'FRAME 24', y: '2026', t: 'nle', th: 'th-4', c: 'FRAME 24', p: '2026.01—03', d: '브라우저 영상 편집기 UI. 플레이헤드를 끌어 24초 타임라인을 스크럽합니다.' },
+    { n: 'NOCTURNE', y: '2025', t: 'brand', th: 'th-5', c: 'NOCTURNE', p: '2025.03—06', d: '향 브랜드 아이덴티티. 스크롤에 따라 향의 층이 피어나는 인터랙션.' },
+    { n: 'FIELD NOTES', y: '2024', t: 'editorial', th: 'th-6', c: 'FIELD NOTES', p: '2024.09—12', d: '건축 사진 에세이. 이미지 없이 CSS 그라디언트로만 만든 판면 실험.' }
+  ];
+
+  function launch(app, el) {
+    if (app === 'term') initTerminal(el);
+    if (app === 'viewer') initViewer(el);
+    if (app === 'paint') initPaint(el);
+    if (app === 'works') initWorks(el);
+  }
+
+  function sizeCanvases(el) {
+    requestAnimationFrame(() => {
+      el.querySelectorAll('canvas').forEach((c) => {
+        const w = c.clientWidth, h = c.clientHeight;
+        if (!w || !h) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+        const ctx = c.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (c.id === 'paintCanvas') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); c._w = w; c._h = h; }
+        if (c.id === 'viewCanvas') { c._w = w; c._h = h; }
+      });
+    });
+  }
+
+  /* terminal */
+  function initTerminal(el) {
+    const outEl = el.querySelector('#termOut');
+    const input = el.querySelector('#termIn');
+    let hist = [], hi = -1;
+
+    const out = (text, cls) => {
+      const d = document.createElement('div');
+      d.className = 'tline ' + (cls || '');
+      d.textContent = text;
+      outEl.appendChild(d);
+      outEl.scrollTop = outEl.scrollHeight;
+    };
+    const line = () => {
+      const d = document.createElement('div');
+      d.className = 'tline cmd';
+      d.textContent = 'jjalkyu@studio ~ % ' + input.value;
+      outEl.appendChild(d);
+    };
+
+    out('JJALKYU OS v2.6 — zsh 5.9 (x86_64-apple-darwin26)', 'dim');
+    out("'help' 를 입력하면 사용할 수 있는 명령어가 나옵니다.", 'dim');
+    out('');
+
+    const CMDS = {
+      help: () => [
+        '사용 가능한 명령어',
+        '  help              이 목록',
+        '  ls                현재 폴더 목록',
+        '  cat about.txt     프로필 보기',
+        '  open works        Works 폴더 열기',
+        '  open viewer       3D 뷰어 실행',
+        '  open paint        그림판 실행',
+        '  open term|about   창 열기',
+        '  whoami | date | neofetch | clear'
+      ],
+      ls: () => ['About.txt    Terminal.sh    3D_Viewer.app    Paint_Canvas.app    Works/'],
+      'cat about.txt': () => [
+        '이름     정짤큐 / JJALKYU',
+        '하는 일  인터랙티브 디자이너 · 프론트엔드 엔지니어',
+        '도구     HTML · CSS · JS · Canvas · WebAudio · WebGL',
+        '경력     2019—2026 · 34 projects · 11 brands',
+        '연락     hello@jjalkyu.studio'
+      ],
+      whoami: () => ['jjalkyu — interactive designer, Seoul'],
+      date: () => [new Date().toString()],
+      neofetch: () => [
+        '        ◈◈◈        jjalkyu@studio',
+        '      ◈◈◈◈◈◈      OS      JJALKYU OS v2.6',
+        '     ◈◈◈  ◈◈◈     Shell   zsh 5.9',
+        '    ◈◈◈    ◈◈◈    Uptime  6 years, 2 months',
+        '   ◈◈◈◈◈◈◈◈◈◈    Theme   midnight-glass',
+        '                   Libs    0',
+        '                   Stack   34 projects'
+      ],
+      sudo: () => ['비밀번호를 물어볼 필요가 없습니다. 이건 데모니까요.'],
+      'rm -rf /': () => ['거부되었습니다. 좋은 시도였습니다.']
+    };
+
+    function run(raw) {
+      const cmd = raw.trim();
+      if (!cmd) return;
+      hist.push(cmd); hi = hist.length;
+      out('jjalkyu@studio ~ % ' + cmd, 'cmd');
+      if (cmd === 'clear') { outEl.innerHTML = ''; return; }
+      if (cmd.startsWith('echo ')) { out(cmd.slice(5)); return; }
+      if (cmd.startsWith('open ')) {
+        const what = cmd.slice(5).trim();
+        const map = { works: 'works', viewer: 'viewer', paint: 'paint', about: 'about', term: 'term' };
+        if (map[what]) {
+          out('opening ' + what + ' …', 'dim');
+          setTimeout(() => spawn(map[what]), 140);
+        } else out('open: ' + what + ': 해당 항목이 없습니다', 'err');
+        return;
+      }
+      const fn = CMDS[cmd];
+      if (fn) { fn().forEach((l) => out(l)); return; }
+      out('zsh: command not found: ' + cmd, 'err');
+      out("'help' 를 입력해 보세요.", 'dim');
+    }
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        run(input.value);
+        input.value = '';
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (hi > 0) { hi--; input.value = hist[hi] || ''; }
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (hi < hist.length - 1) { hi++; input.value = hist[hi] || ''; }
+        else { hi = hist.length; input.value = ''; }
+      }
+    });
+    el.querySelector('.term-body').addEventListener('pointerdown', (e) => {
+      if (e.target !== input) setTimeout(() => input.focus(), 0);
+    });
+    setTimeout(() => input.focus(), 300);
+    el._run = run;
+  }
+
+  /* 3D viewer */
+  function initViewer(el) {
+    const cv = el.querySelector('#viewCanvas');
+    const ctx = cv.getContext('2d');
+    let shape = 'cube', wire = false, rx = -0.4, ry = 0.6, drag = null, t0 = 0;
+
+    const CUBE = {
+      v: [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]],
+      e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]],
+      f: [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [4, 5, 1, 0], [3, 2, 6, 7]]
+    };
+    const PYR = {
+      v: [[0, -1.3, 0], [-1, 0.8, -1], [1, 0.8, -1], [1, 0.8, 1], [-1, 0.8, 1]],
+      e: [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [4, 1]],
+      f: [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [1, 4, 3, 2]]
+    };
+
+    function torus() {
+      const v = [], e = [], R = 1.15, r = 0.44, N = 14, M = 26, pts = [];
+      for (let i = 0; i < N; i++) {
+        const u = (i / N) * Math.PI * 2;
+        const row = [];
+        for (let j = 0; j < M; j++) {
+          const w = (j / M) * Math.PI * 2;
+          const x = (R + r * Math.cos(w)) * Math.cos(u);
+          const y = r * Math.sin(w);
+          const z = (R + r * Math.cos(w)) * Math.sin(u);
+          row.push(v.length); v.push([x, y, z]);
+        }
+        pts.push(row);
+      }
+      for (let i = 0; i < N; i++) {
+        for (let j = 0; j < M; j++) {
+          e.push([pts[i][j], pts[i][(j + 1) % M]]);
+          e.push([pts[i][j], pts[(i + 1) % N][j]]);
+        }
+      }
+      return { v, e, f: [] };
+    }
+
+    const tor = torus();
+    const models = { cube: CUBE, pyr: PYR, torus: tor };
+    let last = performance.now(), spin = 0.5;
+
+    function rot(p) {
+      const cosY = Math.cos(ry), sinY = Math.sin(ry);
+      const cosX = Math.cos(rx), sinX = Math.sin(rx);
+      const x1 = p[0] * cosY - p[2] * sinY;
+      const z1 = p[0] * sinY + p[2] * cosY;
+      const y1 = p[1] * cosX - z1 * sinX;
+      const z2 = p[1] * sinX + z1 * cosX;
+      return { x: x1, y: y1, z: z2 };
+    }
+    function project(p, cx, cy, scale) {
+      const r = rot(p);
+      const persp = 4 / Math.max(1.6, 4 + r.z);
+      return { x: cx + r.x * persp * scale, y: cy + r.y * persp * scale, z: r.z, p: persp };
+    }
+    function normalOf(pts) {
+      const a = pts[0], b = pts[1], c = pts[2];
+      const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+      const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      return { x: nx / len, y: ny / len, z: nz / len };
+    }
+    const LIGHT = { x: 0.42, y: -0.76, z: 0.5 };
+
+    function frame(now) {
+      if (!cv.isConnected) return;
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (!drag) ry += dt * spin;
+      const w = cv._w || cv.clientWidth, h = cv._h || cv.clientHeight;
+      if (!w) { requestAnimationFrame(frame); return; }
+      ctx.clearRect(0, 0, w, h);
+
+      const gr = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, Math.max(w, h) * 0.7);
+      gr.addColorStop(0, 'rgba(70,120,220,.20)');
+      gr.addColorStop(1, 'rgba(4,7,12,0)');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+
+      const m = models[shape];
+      const cx = w / 2, cy = h / 2;
+      const scale = Math.min(w, h) / 4.6;
+      const P = m.v.map((p) => project(p, cx, cy, scale));
+
+      if (!wire && m.f.length) {
+        m.f.map((f) => {
+          const vs = f.map((k) => rot(m.v[k]));
+          const nrm = normalOf(vs);
+          const z = vs.reduce((s, v) => s + v.z, 0) / vs.length;
+          const lam = Math.max(0, nrm.x * LIGHT.x + nrm.y * LIGHT.y + nrm.z * LIGHT.z);
+          return { f, z, lam };
+        })
+          .sort((a, b) => b.z - a.z)
+          .forEach(({ f, lam }) => {
+            ctx.beginPath();
+            f.forEach((k, n) => (n ? ctx.lineTo(P[k].x, P[k].y) : ctx.moveTo(P[k].x, P[k].y)));
+            ctx.closePath();
+            const light2 = 0.16 + Math.pow(lam, 0.85) * 0.62;
+            ctx.fillStyle = 'hsla(' + (206 + lam * 12) + ',64%,' + Math.round(light2 * 100) + '%,.97)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(170,215,255,.22)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          });
+      }
+      const showEdges = wire || !m.f.length;
+      m.e.forEach(([a, b]) => {
+        const pa = P[a], pb = P[b];
+        if (showEdges) {
+          const depth = (pa.z + pb.z) / 2;
+          ctx.strokeStyle = 'hsla(' + (200 - depth * 18) + ',95%,' + (70 - Math.min(26, Math.max(0, depth * 10))) + '%,' + (0.35 + Math.min(0.55, Math.max(0, 0.5 - depth * 0.2))).toFixed(2) + ')';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+        }
+      });
+      if (wire && m.f.length) { /* edges만 */ }
+      // vertices
+      P.forEach((p) => {
+        ctx.fillStyle = 'rgba(160,215,255,.9)';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 1.7 * p.p, 0, Math.PI * 2); ctx.fill();
+      });
+      requestAnimationFrame(frame);
+    }
+
+    cv.addEventListener('pointerdown', (e) => {
+      cv.setPointerCapture(e.pointerId);
+      drag = { x: e.clientX, y: e.clientY, rx, ry };
+      cv.classList.add('drag');
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      ry = drag.ry + (e.clientX - drag.x) * 0.011;
+      rx = Math.max(-1.4, Math.min(1.4, drag.rx + (e.clientY - drag.y) * 0.009));
+    });
+    const end = () => { drag = null; cv.classList.remove('drag'); };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+
+    el.querySelectorAll('.vbtn[data-shape]').forEach((b) => {
+      b.addEventListener('click', () => {
+        shape = b.dataset.shape;
+        el.querySelectorAll('.vbtn[data-shape]').forEach((x) => x.classList.toggle('on', x === b));
+      });
+    });
+    el.querySelector('#wireBtn').addEventListener('click', (e) => {
+      wire = !wire;
+      e.currentTarget.classList.toggle('on', wire);
+    });
+    sizeCanvases(el);
+    requestAnimationFrame(frame);
+  }
+
+  /* paint */
+  function initPaint(el) {
+    const cv = el.querySelector('#paintCanvas');
+    const ctx = cv.getContext('2d');
+    let color = '#0b0b0b', size = 7, eraser = false, drawing = false, lastP = null;
+
+    sizeCanvases(el);
+
+    const pos = (e) => {
+      const r = cv.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    cv.addEventListener('pointerdown', (e) => {
+      cv.setPointerCapture(e.pointerId);
+      drawing = true; lastP = pos(e);
+      dot(lastP);
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      const p = pos(e);
+      ctx.strokeStyle = eraser ? '#ffffff' : color;
+      ctx.lineWidth = eraser ? size * 2.4 : size;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(lastP.x, lastP.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      lastP = p;
+    });
+    const end = () => { drawing = false; lastP = null; };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+
+    function dot(p) {
+      ctx.fillStyle = eraser ? '#ffffff' : color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, (eraser ? size * 2.4 : size) / 2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    el.querySelectorAll('.swatch').forEach((s) => {
+      s.addEventListener('click', () => {
+        color = s.dataset.c; eraser = false;
+        el.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === s));
+        el.querySelector('#eraserBtn').classList.remove('on');
+      });
+    });
+    el.querySelectorAll('.vbtn[data-size]').forEach((b) => {
+      b.addEventListener('click', () => {
+        size = +b.dataset.size;
+        el.querySelectorAll('.vbtn[data-size]').forEach((x) => x.classList.toggle('on', x === b));
+      });
+    });
+    const eb = el.querySelector('#eraserBtn');
+    eb.addEventListener('click', () => { eraser = !eraser; eb.classList.toggle('on', eraser); });
+    el.querySelector('#clearBtn').addEventListener('click', () => {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, cv._w || cv.width, cv._h || cv.height);
+    });
+  }
+
+  /* works */
+  function initWorks(el) {
+    const grid = el.querySelector('#wkGrid');
+    grid.innerHTML = WORKS.map((w, i) =>
+      '<button type="button" class="wk" data-i="' + i + '"><span class="th"><i class="' + w.th + '"></i></span>' +
+      '<span class="nm">' + w.n + '</span><span class="yr">' + w.y + ' · ' + w.t.toUpperCase() + '</span></button>').join('');
+    grid.addEventListener('click', (e) => {
+      const b = e.target.closest('.wk');
+      if (!b) return;
+      openProject(WORKS[+b.dataset.i]);
+    });
+  }
+
+  function openProject(w) {
+    const old = openWins.get('proj');
+    if (old && old.isConnected) old.remove();
+    const el = spawn('proj');
+    if (!el) return;
+    el.querySelector('#projTitle').textContent = w.n + ' — info';
+    el.querySelector('#projArt').className = 'proj-art ' + w.th;
+    el.querySelector('#projTags').textContent = w.t.toUpperCase();
+    el.querySelector('#projYear').textContent = w.y;
+    el.querySelector('#projDesc').textContent = w.d;
+    el.querySelector('#projFacts').innerHTML =
+      '<div><span>CLIENT</span><b>' + w.c + '</b></div><div><span>PERIOD</span><b>' + w.p + '</b></div>' +
+      '<div><span>ROLE</span><b>디자인 · 프론트엔드</b></div><div><span>STACK</span><b>Vanilla JS · Canvas</b></div>';
+    // 창을 Works 옆으로
+    const works = openWins.get('works');
+    if (works && window.innerWidth > 1000) {
+      const r = deskRect();
+      works.style.left = '24px';
+      works.dataset.ox = works.style.left;
+      el.style.left = Math.max(12, r.width - el.offsetWidth - 36) + 'px';
+      el.style.top = '96px';
+      el.dataset.ox = el.style.left; el.dataset.oy = el.style.top;
+      focus(el);
+    }
+  }
+
+  /* dock / icons / menu */
+  function syncDock() {
+    document.querySelectorAll('.dock-i[data-app]').forEach((b) => {
+      const app = b.dataset.app;
+      const open = openWins.get(app);
+      b.classList.toggle('running', !!(open && open.isConnected));
+    });
+  }
+
+  document.querySelectorAll('[data-app]').forEach((b) => {
+    if (b.classList.contains('win')) return;
+    b.addEventListener('click', () => {
+      const app = b.dataset.app;
+      spawn(app);
+      if (app === 'works') { /* noop */ }
+    });
+  });
+  document.querySelectorAll('.mb-menu button').forEach((b) => {
+    b.addEventListener('click', () => spawn(b.dataset.act));
+  });
+
+  const trash = document.getElementById('trashBtn');
+  trash.addEventListener('click', () => {
+    const msg = document.createElement('div');
+    msg.textContent = '휴지통이 비어 있습니다';
+    msg.style.cssText = 'position:fixed;z-index:99;background:rgba(12,16,24,.95);border:1px solid rgba(150,190,255,.3);' +
+      'color:#dbe6f8;font:10px/1.4 var(--mono);padding:6px 10px;border-radius:6px;letter-spacing:.06em;pointer-events:none;transition:opacity .4s';
+    document.body.appendChild(msg);
+    const r = trash.getBoundingClientRect();
+    msg.style.left = Math.max(8, Math.min(window.innerWidth - 160, r.left - 40)) + 'px';
+    msg.style.top = (r.top - 34) + 'px';
+    setTimeout(() => { msg.style.opacity = '0'; }, 1100);
+    setTimeout(() => msg.remove(), 1600);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const f = [...layer.children].find((w) => w.classList.contains('focus'));
+      if (f) closeWin(f);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    [...layer.children].forEach((w) => {
+      if (w.classList.contains('max')) return;
+      const r = deskRect();
+      const l = parseFloat(w.style.left) || 0;
+      const t = parseFloat(w.style.top) || 0;
+      w.style.left = Math.max(0, Math.min(l, r.width - 120)) + 'px';
+      w.style.top = Math.max(0, Math.min(t, r.height - 60)) + 'px';
+    });
+  }, { passive: true });
+
+  /* birth: open About once (desktop only — mobile keeps the desktop visible) */
+  if (window.innerWidth > 760) {
+  const about = spawn('about');
+  if (about) {
+    const r = deskRect();
+    about.style.left = Math.max(24, Math.round(r.width - about.offsetWidth - 90)) + 'px';
+    about.style.top = '74px';
+    about.dataset.ox = about.style.left; about.dataset.oy = about.style.top;
+  }
+  }
+})();
+
+</script>
+</body>
+</html>

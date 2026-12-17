@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PRISM AUDIO — 공간 사운드 · 3D 사운드 아티스트</title>
+<meta name="description" content="빛의 굴절을 소리로 번역하는 공간 사운드 아티스트 PRISM AUDIO. 드래그로 공간을 회전시키고, 클릭으로 화음을 울려보세요. 가상 브랜드 데모 사이트입니다.">
+<meta name="theme-color" content="#04060b">
+<style>
+:root{
+  --h: 192;
+  --ink:#eaf6ff;
+  --dim: #7d8fa6;
+  --line: rgba(140,190,255,.18);
+  --font: -apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+  --mono: ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;overflow:hidden;background:#04060b;color:var(--ink);
+  font-family:var(--font);-webkit-font-smoothing:antialiased;word-break:keep-all;
+  touch-action:pan-y;
+}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#stage.drag{cursor:grabbing}
+.veil{
+  position:fixed;inset:0;pointer-events:none;
+  background:
+    radial-gradient(120% 90% at 50% 18%, hsla(var(--h),90%,60%,.10), transparent 62%),
+    radial-gradient(90% 80% at 82% 96%, hsla(calc(var(--h) + 70),90%,60%,.09), transparent 60%),
+    linear-gradient(180deg, rgba(4,6,11,.72) 0%, rgba(4,6,11,0) 34%, rgba(4,6,11,.9) 88%);
+  transition:background 1.1s ease;
+}
+.grain{
+  position:fixed;inset:0;pointer-events:none;opacity:.16;mix-blend-mode:overlay;
+  background-image:radial-gradient(rgba(255,255,255,.5) .5px, transparent .5px);
+  background-size:3px 3px;
+}
+/* ── HUD ── */
+.hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;
+  padding:clamp(16px,2.4vw,30px) clamp(18px,3vw,40px);pointer-events:none;z-index:6}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--mono);letter-spacing:.34em;font-size:12px}
+.led{width:6px;height:6px;border-radius:50%;background:hsl(var(--h),95%,62%);
+  box-shadow:0 0 12px 2px hsl(var(--h),95%,62%);animation:pulse 2.4s infinite ease-in-out}
+@keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
+.brand em{font-style:normal;letter-spacing:.2em;font-size:9px;color:var(--dim);margin-left:6px;padding-left:14px;border-left:1px solid var(--line)}
+.hud-right{display:flex;align-items:center;gap:18px;pointer-events:auto}
+.meter{display:flex;align-items:flex-end;gap:3px;height:22px}
+.meter i{width:2px;height:4px;background:linear-gradient(180deg,hsl(var(--h),95%,70%),hsla(var(--h),95%,60%,.15));transition:height .18s ease}
+.snd{display:flex;align-items:center;gap:9px;background:rgba(10,18,30,.5);border:1px solid var(--line);
+  color:var(--ink);padding:8px 13px;border-radius:999px;font-family:var(--mono);font-size:9.5px;
+  letter-spacing:.2em;cursor:pointer;backdrop-filter:blur(9px);transition:.3s}
+.snd:hover{border-color:hsl(var(--h),95%,62%);color:#fff}
+.snd .bars{display:flex;align-items:flex-end;gap:2px;height:11px;width:14px}
+.snd .bars b{width:2px;background:hsl(var(--h),95%,65%);height:100%;animation:eq 1.1s infinite ease-in-out}
+.snd .bars b:nth-child(2){animation-delay:.15s}
+.snd .bars b:nth-child(3){animation-delay:.3s}
+.snd .bars b:nth-child(4){animation-delay:.45s}
+@keyframes eq{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.snd.off .bars b{animation:none;transform:scaleY(.2);background:var(--dim)}
+.snd.off{color:var(--dim)}
+/* ── tracks ── */
+.tracks{position:fixed;right:clamp(18px,3vw,40px);top:calc(clamp(16px,2.4vw,30px) + 58px);width:232px;z-index:5;
+  font-family:var(--mono);font-size:10px;border:1px solid var(--line);background:rgba(8,14,24,.42);
+  backdrop-filter:blur(12px);border-radius:4px;padding:12px 13px;opacity:.9}
+.tr-h{display:flex;justify-content:space-between;letter-spacing:.24em;font-size:8.5px;color:var(--dim);padding-bottom:9px;border-bottom:1px solid var(--line)}
+.tr-h span{color:hsl(var(--h),95%,68%)}
+.tracks ul{list-style:none;margin:6px 0 0;padding:0}
+.tracks li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;min-width:0;
+  border-bottom:1px solid rgba(140,190,255,.07);cursor:pointer;color:#b9cade;transition:color .2s,padding-left .25s}
+.tracks li:hover,.tracks li.on{color:#fff;padding-left:5px}
+.tracks li .d{width:4px;height:4px;border-radius:50%;background:var(--line);flex:0 0 4px}
+.tracks li.on .d{background:hsl(var(--h),95%,65%);box-shadow:0 0 8px hsl(var(--h),95%,65%)}
+.tracks li .nm{flex:1 1 auto;min-width:0;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tracks li em{font-style:normal;color:var(--dim);font-size:9px;letter-spacing:.06em;flex:none}
+.tr-f{display:flex;justify-content:space-between;margin-top:9px;font-size:8px;letter-spacing:.12em;color:var(--dim)}
+/* ── copy ── */
+.copy{position:fixed;left:50%;bottom:clamp(96px,15vh,150px);transform:translateX(-50%);
+  width:min(92vw,760px);text-align:center;z-index:5;pointer-events:none}
+.copy::before{content:"";position:absolute;left:50%;top:52%;width:132%;height:220%;transform:translate(-50%,-50%);
+  background:radial-gradient(closest-side,rgba(4,7,13,.86),rgba(4,7,13,.46) 56%,rgba(4,7,13,0));
+  z-index:-1;pointer-events:none}
+.cnum{font-family:var(--mono);font-size:10px;letter-spacing:.34em;color:hsl(var(--h),90%,72%);margin-bottom:16px}
+.cnum i{font-style:normal;color:var(--dim)}
+h1{margin:0;font-size:clamp(1.75rem,4.6vw,3.35rem);line-height:1.14;font-weight:200;letter-spacing:-.015em;
+  text-shadow:0 0 42px hsla(var(--h),95%,60%,.28)}
+h1 br{display:block}
+.copy p{margin:16px auto 0;max-width:46ch;font-size:clamp(12px,1.15vw,14px);line-height:1.85;color:#9fb2c6}
+.cmeta{margin-top:18px;font-family:var(--mono);font-size:9px;letter-spacing:.2em;color:var(--dim);display:flex;justify-content:center;gap:12px}
+.cmeta .sep{opacity:.4}
+.copy.swap h1,.copy.swap p,.copy.swap .cmeta{animation:swap .75s ease both}
+@keyframes swap{0%{opacity:0;filter:blur(9px);transform:translateY(9px)}100%{opacity:1;filter:blur(0);transform:none}}
+/* ── hint ── */
+.hint{position:fixed;left:clamp(18px,3vw,40px);bottom:clamp(26px,4vh,38px);z-index:5;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;color:#63758a}
+.hint b{color:#a9bccf;font-weight:500}
+/* ── chapters ── */
+.chapters{position:fixed;left:50%;bottom:clamp(24px,4vh,36px);transform:translateX(-50%);z-index:6;
+  display:flex;gap:2px;padding:4px;border:1px solid var(--line);border-radius:999px;
+  background:rgba(6,12,20,.55);backdrop-filter:blur(14px)}
+.ch{background:none;border:0;color:#7f92a8;font-family:var(--mono);font-size:9px;letter-spacing:.14em;
+  padding:9px 16px;border-radius:999px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:.35s;white-space:nowrap}
+.ch i{font-style:normal;font-size:8px;opacity:.55}
+.ch:hover{color:#dbe8f5}
+.ch.is-on{background:hsla(var(--h),95%,62%,.14);color:#fff;box-shadow:inset 0 0 0 1px hsla(var(--h),95%,62%,.5)}
+.ch.is-on i{opacity:1;color:hsl(var(--h),95%,68%)}
+.flash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 45%,hsl(var(--h),95%,70%),transparent 65%);opacity:0;z-index:4}
+.flash.go{animation:fl 1s ease-out}
+@keyframes fl{0%{opacity:.34}100%{opacity:0}}
+
+@media (max-width:900px){
+  .tracks{display:none}
+  .brand em{display:none}
+  .brand{font-size:10px;letter-spacing:.24em}
+  .copy{bottom:clamp(104px,17vh,150px)}
+  h1{font-size:clamp(1.6rem,7.4vw,2.4rem)}
+  .copy p{font-size:12px;max-width:36ch}
+  .cmeta{font-size:8px;letter-spacing:.12em}
+  .hint{display:none}
+  .ch{padding:9px 11px;font-size:8px;letter-spacing:.08em}
+  .ch span{display:none}
+  .chapters{gap:4px}
+  .ch.is-on span{display:inline}
+  .snd .snd-t{display:none}
+  .snd{padding:9px 11px}
+  .meter{display:none}
+}
+@media (max-width:420px){
+  .ch.is-on span{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001s!important;transition-duration:.001s!important}
+}
+
+</style>
+<!-- 배포용 단일 파일: 외부 CSS/JS/폰트/CDN 의존성 0. 파일 하나로 오프라인 동작. -->
+</head>
+<body>
+<canvas id="stage" aria-label="회전하는 3D 프리즘 공간. 드래그로 회전, 클릭으로 소리를 냅니다."></canvas>
+<div class="veil" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="hud">
+  <div class="brand">
+    <span class="led" id="led" aria-hidden="true"></span>
+    <span class="brand-t">PRISM AUDIO</span>
+    <em>SOUND × SPACE</em>
+  </div>
+  <div class="hud-right">
+    <div class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <button class="snd" id="sndBtn" type="button" aria-pressed="true">
+      <span class="bars" aria-hidden="true"><b></b><b></b><b></b><b></b></span>
+      <span class="snd-t">SND ON</span>
+    </button>
+  </div>
+</header>
+
+<aside class="tracks" id="tracks" aria-label="이 챕터의 사운드 레이어">
+  <div class="tr-h">LAYERS <span id="trCh">01</span></div>
+  <ul id="trList"></ul>
+  <div class="tr-f"><span id="trRoot">A2 110.0Hz</span><span>48kHz</span></div>
+</aside>
+
+<main class="copy" id="copy">
+  <div class="cnum"><span id="cNo">01</span><i>/ 04</i></div>
+  <h1 id="cTitle">빛의 굴절을<br>소리로 번역한다</h1>
+  <p id="cDesc">유리와 공기, 관객의 움직임을 실시간으로 읽어 하나의 공간 악기로 바꿉니다.</p>
+  <div class="cmeta"><span id="cMeta">2026 · 서울 · 설치음악</span><span class="sep">/</span><span id="cRate">SPATIAL 7.1</span></div>
+</main>
+
+<div class="hint" id="hint"><b>드래그</b> 회전 · <b>클릭</b> 화음 · <b>← →</b> 챕터</div>
+
+<nav class="chapters" id="chapters" aria-label="사운드 챕터">
+  <button class="ch is-on" type="button" data-i="0"><i>01</i><span>REFRACTION</span></button>
+  <button class="ch" type="button" data-i="1"><i>02</i><span>RESONANCE</span></button>
+  <button class="ch" type="button" data-i="2"><i>03</i><span>DISPERSION</span></button>
+  <button class="ch" type="button" data-i="3"><i>04</i><span>ECHO FIELD</span></button>
+</nav>
+
+<div class="flash" id="flash" aria-hidden="true"></div>
+<script>
+/* PRISM AUDIO — 3D prism space + Web Audio synth. No libraries. */
+(() => {
+  'use strict';
+  const cv = document.getElementById('stage');
+  const ctx = cv.getContext('2d');
+  const root = document.documentElement;
+
+  const CHAPTERS = [
+    {
+      n: '01', name: 'REFRACTION', title: '빛의 굴절을<br>소리로 번역한다',
+      desc: '유리와 공기, 관객의 움직임을 실시간으로 읽어 하나의 공간 악기로 바꿉니다.',
+      meta: '2026 · 서울 · 설치음악', rate: 'SPATIAL 7.1', hue: 192,
+      rootHz: 110, layers: [['01 GLASS BODY', 'A2'], ['02 AIR GRAIN', 'E3'], ['03 LIGHT CHORD', 'A3'], ['04 ROOM TAIL', 'C4']],
+      geo: { rings: 9, seg: 9, height: 300, radius: 128, twist: 2.1, amp: 10 }
+    },
+    {
+      n: '02', name: 'RESONANCE', title: '같은 주파수만<br>서로를 듣는다',
+      desc: '두 개의 진동판이 공명을 찾아가며 만들어내는, 아주 느리고 긴 저음의 대화.',
+      meta: '2025 · 부산 · 공명 설치', rate: 'MONO 32bit', hue: 284,
+      rootHz: 98, layers: [['01 LOW PLATE', 'G2'], ['02 BEATING', 'D4'], ['03 METAL SUN', 'G4'], ['04 SUB ROOM', 'G1']],
+      geo: { rings: 7, seg: 12, height: 330, radius: 106, twist: 0.55, amp: 20 }
+    },
+    {
+      n: '03', name: 'DISPERSION', title: '하나의 소리가<br>스펙트럼으로 갈라진다',
+      desc: '단일 톤을 프리즘에 통과시켜 열두 개의 색으로 나누고, 다시 하나로 모읍니다.',
+      meta: '2026 · 도쿄 · 라이브 퍼포먼스', rate: 'DOLBY ATMOS', hue: 44,
+      rootHz: 146.83, layers: [['01 SOURCE TONE', 'D3'], ['02 PRISM FAN', 'A4'], ['03 COLOR NOISE', 'F5'], ['04 RETURN BUS', 'D5']],
+      geo: { rings: 12, seg: 7, height: 250, radius: 150, twist: 4.4, amp: 7 }
+    },
+    {
+      n: '04', name: 'ECHO FIELD', title: '남은 소리가<br>공간을 그린다',
+      desc: '폐건물의 잔향을 측정해 8채널로 재구성한 사운드 필드. 사람이 지나가면 공간이 응답합니다.',
+      meta: '2025 · 대전 · 폐공장 사운드워크', rate: '8CH AMBISONIC', hue: 152,
+      rootHz: 87.31, layers: [['01 HALL TONE', 'F2'], ['02 PILLAR ECHO', 'C4'], ['03 WIND LOOP', 'A3'], ['04 FAR DOOR', 'F4']],
+      geo: { rings: 10, seg: 8, height: 350, radius: 118, twist: 1.2, amp: 28 }
+    }
+  ];
+
+  const state = {
+    ch: 0, rotX: -0.34, rotY: 0.55, tRotX: -0.34, tRotY: 0.72,
+    px: 0, py: 0, tpx: 0, tpy: 0, drag: false, lastX: 0, lastY: 0,
+    moved: 0, downAt: 0, soundOn: true, t: 0, energy: 0, lastNote: 0
+  };
+  const geo = Object.assign({}, CHAPTERS[0].geo);
+  let geoFrom = Object.assign({}, geo), geoTo = Object.assign({}, geo), morph = 1;
+
+  /* ── canvas sizing ── */
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = cv.clientWidth || window.innerWidth;
+    H = cv.clientHeight || window.innerHeight;
+    cv.width = Math.round(W * DPR);
+    cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize, { passive: true });
+  resize();
+
+  /* ── audio ── */
+  const A = { ctx: null, master: null, delay: null, filter: null };
+  function ensureAudio() {
+    try {
+      if (A.ctx) { if (A.ctx.state === 'suspended') A.ctx.resume(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = new AC();
+      const master = ac.createGain(); master.gain.value = state.soundOn ? 0.5 : 0;
+      const comp = ac.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.ratio.value = 4;
+      const delay = ac.createDelay(1.2); delay.delayTime.value = 0.29;
+      const fb = ac.createGain(); fb.gain.value = 0.34;
+      const wet = ac.createGain(); wet.gain.value = 0.4;
+      delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(master);
+      master.connect(comp); comp.connect(ac.destination);
+      A.ctx = ac; A.master = master; A.delay = delay;
+    } catch (e) { /* audio unavailable — visuals continue */ }
+  }
+  function playNote(freq, dur, vel, cutoff) {
+    if (!A.ctx || !state.soundOn) return;
+    const ac = A.ctx, now = ac.currentTime;
+    const o1 = ac.createOscillator(), o2 = ac.createOscillator();
+    const g = ac.createGain(), f = ac.createBiquadFilter();
+    o1.type = 'triangle'; o1.frequency.value = freq;
+    o2.type = 'sine'; o2.frequency.value = freq * 2.002;
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(Math.max(320, cutoff || 2200), now);
+    f.frequency.exponentialRampToValueAtTime(Math.max(240, (cutoff || 2200) * 0.35), now + dur);
+    f.Q.value = 7;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.16 * (vel || 0.7), now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(A.master); g.connect(A.delay);
+    o1.start(now); o2.start(now);
+    o1.stop(now + dur + 0.05); o2.stop(now + dur + 0.05);
+    state.energy = Math.min(1, state.energy + 0.55);
+  }
+  const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24];
+  function degreeFreq(deg) {
+    const semi = SCALE[((deg % SCALE.length) + SCALE.length) % SCALE.length];
+    return CHAPTERS[state.ch].rootHz * Math.pow(2, semi / 12);
+  }
+  function chord(deg) {
+    playNote(degreeFreq(deg), 1.6, 0.9, 2600);
+    playNote(degreeFreq(deg + 2), 1.2, 0.55, 2000);
+    playNote(degreeFreq(deg + 4), 1.9, 0.4, 1500);
+  }
+
+  /* ── ui refs ── */
+  const $ = (s) => document.querySelector(s);
+  const copy = $('#copy'), cNo = $('#cNo'), cTitle = $('#cTitle'), cDesc = $('#cDesc'),
+    cMeta = $('#cMeta'), cRate = $('#cRate'), chNav = $('#chapters'), tracks = $('#tracks'),
+    trList = $('#trList'), trCh = $('#trCh'), trRoot = $('#trRoot'), sndBtn = $('#sndBtn'),
+    meter = $('#meter'), flash = $('#flash');
+
+  function paintText(i) {
+    const c = CHAPTERS[i];
+    cNo.textContent = c.n;
+    cTitle.innerHTML = c.title;
+    cDesc.textContent = c.desc;
+    cMeta.textContent = c.meta;
+    cRate.textContent = c.rate;
+    trCh.textContent = c.n;
+    trRoot.textContent = 'ROOT ' + c.rootHz.toFixed(2) + 'Hz';
+    trList.innerHTML = c.layers.map((l, k) =>
+      '<li data-k="' + k + '"><span class="d"></span><span class="nm">' + l[0] + '</span><em>' + l[1] + '</em></li>').join('');
+    copy.classList.remove('swap');
+    void copy.offsetWidth;
+    copy.classList.add('swap');
+  }
+
+  function setChapter(i, silent) {
+    if (i === state.ch) { if (!silent) chord(2); return; }
+    state.ch = i;
+    const c = CHAPTERS[i];
+    root.style.setProperty('--h', c.hue);
+    geoFrom = Object.assign({}, geo);
+    geoTo = Object.assign({}, c.geo);
+    morph = 0;
+    [...chNav.children].forEach((b, k) => b.classList.toggle('is-on', k === i));
+    paintText(i);
+    flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
+    if (!silent) {
+      chord(0);
+      setTimeout(() => playNote(degreeFreq(5), 1.4, 0.4, 1800), 130);
+    }
+  }
+
+  [...chNav.children].forEach((b) => {
+    b.addEventListener('click', () => { ensureAudio(); setChapter(+b.dataset.i); });
+  });
+  trList.addEventListener('click', (e) => {
+    const li = e.target.closest('li'); if (!li) return;
+    ensureAudio();
+    [...trList.children].forEach((x) => x.classList.toggle('on', x === li));
+    playNote(degreeFreq(+li.dataset.k * 2 + 3), 2.1, 0.8, 2400);
+    setTimeout(() => { const f = degreeFreq(+li.dataset.k * 2 + 5); playNote(f, 1.7, 0.5, 1600); }, 180);
+  });
+
+  sndBtn.addEventListener('click', () => {
+    state.soundOn = !state.soundOn;
+    sndBtn.classList.toggle('off', !state.soundOn);
+    sndBtn.setAttribute('aria-pressed', String(state.soundOn));
+    sndBtn.querySelector('.snd-t').textContent = state.soundOn ? 'SND ON' : 'SND OFF';
+    ensureAudio();
+    if (A.master) A.master.gain.value = state.soundOn ? 0.5 : 0;
+    if (state.soundOn) chord(1);
+  });
+
+  /* ── pointer ── */
+  cv.addEventListener('pointerdown', (e) => {
+    ensureAudio();
+    cv.setPointerCapture(e.pointerId);
+    state.drag = true; cv.classList.add('drag');
+    state.lastX = e.clientX; state.lastY = e.clientY;
+    state.moved = 0; state.downAt = performance.now();
+  });
+  cv.addEventListener('pointermove', (e) => {
+    const nx = (e.clientX / W - 0.5), ny = (e.clientY / H - 0.5);
+    state.tpx = nx; state.tpy = ny;
+    if (!state.drag) return;
+    const dx = e.clientX - state.lastX, dy = e.clientY - state.lastY;
+    state.lastX = e.clientX; state.lastY = e.clientY;
+    state.moved += Math.abs(dx) + Math.abs(dy);
+    state.tRotY += dx * 0.0062;
+    state.tRotX = Math.max(-1.25, Math.min(1.25, state.tRotX + dy * 0.0042));
+    const now = performance.now();
+    if (state.moved > 12 && now - state.lastNote > 105) {
+      state.lastNote = now;
+      const deg = Math.floor(((e.clientX / W) * 8)) + (e.clientY > H * 0.5 ? 2 : 0);
+      playNote(degreeFreq(deg), 0.55, 0.42, 700 + Math.min(5000, state.moved * 22));
+    }
+  });
+  function endDrag(e) {
+    if (!state.drag) return;
+    state.drag = false; cv.classList.remove('drag');
+    const quick = performance.now() - state.downAt < 450 && state.moved < 10;
+    if (quick) {
+      const deg = Math.floor((e.clientX / W) * 6) + Math.floor((e.clientY / H) * 4);
+      chord(Math.max(0, Math.min(6, deg)));
+    }
+  }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', () => { state.drag = false; cv.classList.remove('drag'); });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') { ensureAudio(); setChapter((state.ch + 1) % 4); }
+    else if (e.key === 'ArrowLeft') { ensureAudio(); setChapter((state.ch + 3) % 4); }
+    else if (e.key === 'm' || e.key === 'M') { sndBtn.click(); }
+  });
+
+  /* ── render ── */
+  const orbit = [];
+  for (let i = 0; i < 46; i++) {
+    orbit.push({ a: Math.random() * Math.PI * 2, r: 200 + Math.random() * 260, y: (Math.random() - 0.5) * 420, s: 0.3 + Math.random() * 0.7, sp: 0.1 + Math.random() * 0.3 });
+  }
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  function frame(ts) {
+    const t = ts * 0.001;
+    const dt = Math.min(0.05, t - (state.t || t));
+    state.t = t;
+    if (morph < 1) {
+      morph = Math.min(1, morph + dt * 1.5);
+      const e = 1 - Math.pow(1 - morph, 3);
+      for (const k in geoTo) geo[k] = lerp(geoFrom[k], geoTo[k], e);
+    }
+    if (!state.drag) {
+      state.tRotY += dt * 0.035;
+      state.tRotX += (Math.sin(t * 0.13) * 0.06 - (state.tRotX + 0.34)) * dt * 0.15;
+    }
+    state.rotY = lerp(state.rotY, state.tRotY, state.drag ? 0.35 : 0.08);
+    state.rotX = lerp(state.rotX, state.tRotX, 0.1);
+    state.px = lerp(state.px, state.tpx, 0.05);
+    state.py = lerp(state.py, state.tpy, 0.05);
+    state.energy *= 0.965;
+
+    draw(t);
+    requestAnimationFrame(frame);
+  }
+
+  function draw(t) {
+    const ch = CHAPTERS[state.ch];
+    const hue = ch.hue;
+    ctx.clearRect(0, 0, W, H);
+
+    // background bloom
+    const bg = ctx.createRadialGradient(W * 0.5 + state.px * 90, H * 0.42 + state.py * 60, 0, W * 0.5, H * 0.45, Math.max(W, H) * 0.72);
+    bg.addColorStop(0, 'hsla(' + hue + ',90%,46%,' + (0.16 + state.energy * 0.1).toFixed(3) + ')');
+    bg.addColorStop(0.42, 'hsla(' + (hue + 40) + ',80%,26%,.07)');
+    bg.addColorStop(1, 'rgba(3,5,10,0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const mobile = W < 700;
+    const cx = W * 0.5 + state.px * 46;
+    const cy = H * (mobile ? 0.40 : 0.40) + state.py * 30;
+    const sc = Math.min(W / 1280, H / 900) * (0.92 + Math.min(0.35, W / 4200)) * (mobile ? 1.55 : 1) + (state.energy * 0.02);
+
+    const cosY = Math.cos(state.rotY), sinY = Math.sin(state.rotY);
+    const cosX = Math.cos(state.rotX), sinX = Math.sin(state.rotX);
+    const R = Math.max(3, Math.round(geo.rings)), S = Math.max(3, Math.round(geo.seg));
+    const ht = geo.height, rad = geo.radius;
+    const P = [];
+    for (let i = 0; i < R; i++) {
+      const row = [];
+      const fy = i / (R - 1) - 0.5;
+      for (let j = 0; j < S; j++) {
+        const baseA = (j / S) * Math.PI * 2 + geo.twist * (i / (R - 1)) + t * 0.12;
+        const wav = geo.amp * Math.sin(i * 0.72 - t * 1.35 + j * 0.9);
+        const rr = (rad + wav * 0.6) * (1 - 0.16 * Math.abs(fy) * 2);
+        let x = Math.cos(baseA) * rr;
+        let z = Math.sin(baseA) * rr;
+        let y = fy * ht + geo.amp * 0.4 * Math.sin(baseA * 2 + t * 0.9);
+        // rotate Y then X
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+        const y1 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+        const persp = 620 / Math.max(80, 620 + z2);
+        row.push({ x: cx + x1 * persp * sc * 1.6, y: cy + y1 * persp * sc * 1.6, z: z2, s: persp });
+      }
+      P.push(row);
+    }
+
+    ctx.lineCap = 'round';
+    for (let pass = 0; pass < 2; pass++) {
+      const widthMul = pass === 0 ? 4.2 : 1;
+      const alphaMul = pass === 0 ? 0.16 : 0.9;
+      for (let i = 0; i < R; i++) {
+        for (let j = 0; j < S; j++) {
+          const a = P[i][j];
+          const nb = [P[i][(j + 1) % S]];
+          if (i < R - 1) nb.push(P[i + 1][j]);
+          if (i < R - 1 && (i + j) % 3 === 0) nb.push(P[i + 1][(j + 1) % S]);
+          for (const b of nb) {
+            const depth = (a.z + b.z) / 2;
+            const al = alphaMul * Math.max(0.05, Math.min(1, 0.62 - depth / 700));
+            const lh = hue + depth * -0.06 + ((i / R) * 46);
+            ctx.strokeStyle = 'hsla(' + lh + ',95%,' + (pass === 0 ? 62 : 72) + '%,' + al.toFixed(3) + ')';
+            ctx.lineWidth = (pass === 0 ? 3.4 : 0.95) * Math.max(0.35, a.s) * widthMul * 0.8;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+        }
+      }
+    }
+    // nodes
+    for (let i = 0; i < R; i++) {
+      for (let j = 0; j < S; j++) {
+        const p = P[i][j];
+        const al = Math.max(0.12, Math.min(1, 0.8 - p.z / 620));
+        const r = 1.1 + p.s * 1.4;
+        ctx.fillStyle = 'hsla(' + (hue + i * 9) + ',100%,84%,' + (al * 0.85).toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // orbiting shards
+    for (const o of orbit) {
+      o.a += 0.002 * o.sp * 60 * 0.016;
+      const x = Math.cos(o.a) * o.r, z = Math.sin(o.a) * o.r;
+      const x1 = x * cosY - z * sinY, z1 = x * sinY + z * cosY;
+      const y1 = o.y * cosX - z1 * sinX, z2 = o.y * sinX + z1 * cosX;
+      const persp = 620 / Math.max(80, 620 + z2);
+      const px = cx + x1 * persp * sc * 1.6, py = cy + y1 * persp * sc * 1.6;
+      const al = Math.max(0, 0.5 - z2 / 1200) * o.s;
+      ctx.fillStyle = 'hsla(' + (hue + 60) + ',100%,80%,' + al.toFixed(3) + ')';
+      ctx.fillRect(px, py, 1.6 * o.s + 0.4, 1.6 * o.s + 0.4);
+    }
+
+    // horizon line
+    const hy = cy + ht * 0.62 * sc * 1.6;
+    const g = ctx.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, 'hsla(' + hue + ',90%,60%,0)');
+    g.addColorStop(0.5, 'hsla(' + hue + ',90%,66%,.30)');
+    g.addColorStop(1, 'hsla(' + hue + ',90%,60%,0)');
+    ctx.strokeStyle = g; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(W * 0.08, hy); ctx.lineTo(W * 0.92, hy); ctx.stroke();
+
+    // meter
+    updateMeter();
+  }
+
+  let meterTick = 0;
+  function updateMeter() {
+    meterTick++;
+    if (meterTick % 3) return;
+    const kids = meter.children;
+    for (let i = 0; i < kids.length; i++) {
+      const base = 0.14 + Math.random() * 0.3;
+      const h = base + state.energy * (0.45 + Math.random() * 0.5);
+      kids[i].style.height = Math.round(h * 22) + 'px';
+    }
+  }
+
+  // init
+  root.style.setProperty('--h', CHAPTERS[0].hue);
+  [...chNav.children].forEach((b, k) => b.classList.toggle('is-on', k === 0));
+  paintText(0);
+  requestAnimationFrame(frame);
+})();
+
+</script>
+</body>
+</html>

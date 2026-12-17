@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TERRA ARCHIVE — 건축 · 공간 리서치 맵</title>
+<meta name="description" content="건축과 공간을 연구하는 가상 스튜디오 TERRA ARCHIVE의 무한 2D 보드. 휠·핀치로 줌하고 드래그로 이동하며 도면과 노트를 탐색합니다.">
+<meta name="theme-color" content="#efeee8">
+<style>
+:root{
+  --paper:#efeee8;
+  --paper2:#f7f6f1;
+  --ink:#1c1c1c;
+  --line:#c9c5b8;
+  --accent:#c8452a;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;
+  word-break:keep-all;overscroll-behavior:none}
+button{font-family:inherit;color:inherit}
+
+.app{position:fixed;inset:0;display:flex;flex-direction:column}
+
+/* ── top ── */
+.top{flex:none;height:46px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 18px;border-bottom:1px solid var(--line);background:rgba(247,246,241,.92);
+  backdrop-filter:blur(8px);position:relative;z-index:30}
+.brand{display:flex;align-items:baseline;gap:7px;font-family:var(--mono);font-size:11px;letter-spacing:.16em}
+.brand b{font-weight:700;letter-spacing:.2em}
+.brand span{color:#8b8577}
+.brand i{font-style:normal;color:#a9a49a;letter-spacing:.02em;font-family:var(--sans);font-size:11px;padding-left:10px;border-left:1px solid var(--line)}
+.meta{display:flex;align-items:center;gap:14px;font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:#8b8577}
+.saved{display:inline-flex;align-items:center;gap:6px;color:#5d7a52}
+.saved b{width:5px;height:5px;border-radius:50%;background:#6a9b5b;display:inline-block}
+
+/* ── board ── */
+.board{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab;
+  background-color:var(--paper);
+  background-image:radial-gradient(rgba(28,28,28,.16) 1px, transparent 1px);
+  background-size:24px 24px;background-position:0 0}
+.board.pan{cursor:grabbing}
+.board::after{content:"";position:absolute;inset:0;pointer-events:none;
+  box-shadow:inset 0 0 120px rgba(120,110,90,.16)}
+
+.world{position:absolute;left:0;top:0;width:4000px;height:2600px;transform-origin:0 0;will-change:transform}
+.world *{box-sizing:border-box}
+
+/* ── items ── */
+.item{position:absolute;background:var(--paper2);border:1px solid var(--ink);
+  box-shadow:5px 5px 0 rgba(28,28,28,.13);padding:12px 14px 10px;user-select:none;cursor:pointer;
+  transition:box-shadow .2s,border-color .2s,transform .2s}
+.item:hover{box-shadow:9px 9px 0 rgba(28,28,28,.2)}
+.item.sel{border-color:var(--accent);box-shadow:9px 9px 0 rgba(200,69,42,.28)}
+.cap{display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:9px;
+  letter-spacing:.13em;color:#6d675b;border-bottom:1px solid var(--line);padding-bottom:7px;margin-bottom:9px}
+.cap span:last-child{color:#a39d90}
+.item svg{display:block;width:100%;height:auto}
+.foot{display:flex;justify-content:space-between;font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;
+  color:#7a7468;border-top:1px solid var(--line);padding-top:7px;margin-top:9px}
+
+.t-title{position:absolute}
+.t-title .k{font-family:var(--mono);font-size:10px;letter-spacing:.28em;color:#8b8577;margin-bottom:14px}
+.t-title h1{margin:0;font-size:76px;line-height:.92;letter-spacing:-.055em;font-weight:800}
+.t-title p{margin:16px 0 0;font-size:14px;color:#5f5a50;letter-spacing:-.01em}
+
+.g-label{position:absolute;display:flex;align-items:center;gap:12px;font-family:var(--mono);font-size:10px;
+  letter-spacing:.18em;color:#8b8577}
+.g-label b{color:var(--accent);font-weight:700}
+.g-label i{flex:1;height:1px;background:var(--line)}
+
+/* model art */
+.model .art{height:190px;border:1px solid var(--line);position:relative;overflow:hidden;background:#e7e4da}
+.model .art i{position:absolute;display:block}
+.a1{background:linear-gradient(160deg,#e9e6db,#cdc8b8)}
+.a1 i:nth-child(1){left:16%;top:34%;width:44%;height:46%;background:linear-gradient(150deg,#fff,#cfc9b7);
+  box-shadow:14px 14px 0 rgba(28,28,28,.14),inset 0 0 0 1px rgba(28,28,28,.2);transform:skewY(-9deg)}
+.a1 i:nth-child(2){left:52%;top:52%;width:26%;height:28%;background:#b5ae9b;transform:skewY(-9deg);opacity:.85}
+.a1 i:nth-child(3){left:8%;top:80%;width:84%;height:1px;background:rgba(28,28,28,.35)}
+.a2{background:linear-gradient(150deg,#f2f0e8,#d9d4c6)}
+.a2 i:nth-child(1){left:14%;top:22%;width:40%;height:58%;background:repeating-linear-gradient(0deg,#b9b3a2 0 6px,#cbc5b4 6px 12px);
+  border:1px solid rgba(28,28,28,.25)}
+.a2 i:nth-child(2){left:52%;top:40%;width:32%;height:40%;background:linear-gradient(140deg,#a9713f,#7d4f28);
+  box-shadow:8px 8px 0 rgba(28,28,28,.16)}
+.a2 i:nth-child(3){left:10%;top:85%;width:80%;height:1px;background:rgba(28,28,28,.3)}
+
+/* notes */
+.note{background:#f3e7bf;border-color:#b9a86e;box-shadow:5px 5px 0 rgba(140,120,60,.22);padding:14px 16px}
+.note p{margin:0;font-size:15px;line-height:1.6;letter-spacing:-.01em}
+.note p b{background:rgba(200,69,42,.18);box-shadow:0 0 0 2px rgba(200,69,42,.18)}
+.note .sign{display:block;margin-top:10px;font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;color:#8b7a45}
+.note.y{transform:rotate(-1.1deg)}
+
+/* text */
+.text ol,.text ul{margin:0;padding-left:16px;font-size:12.5px;line-height:1.85;color:#43403a}
+.text li{margin-bottom:4px}
+.text li b{font-weight:600}
+
+/* swatches */
+.sws{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sws div{display:flex;flex-direction:column;gap:4px}
+.sws i{display:block;height:46px;border:1px solid rgba(28,28,28,.22)}
+.sws span{font-family:var(--mono);font-size:8px;letter-spacing:.1em;color:#6d675b}
+
+/* ── toolbar ── */
+.toolbar{position:absolute;left:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;
+  gap:2px;padding:6px;background:rgba(250,249,244,.95);border:1px solid var(--ink);
+  box-shadow:4px 4px 0 rgba(28,28,28,.14);z-index:20}
+.tool{width:38px;height:38px;border:0;background:none;cursor:pointer;font-size:16px;display:grid;place-items:center;
+  transition:background .15s;font-family:var(--mono)}
+.tool:hover{background:#e6e2d6}
+.tool:active{background:#d8d3c4}
+.tsep{height:1px;background:var(--line);margin:4px 6px}
+
+.hud{position:absolute;left:16px;bottom:16px;display:flex;align-items:center;gap:9px;z-index:20;
+  background:rgba(250,249,244,.95);border:1px solid var(--line);padding:6px 10px;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:#5f5a50}
+.hsep{width:1px;height:10px;background:var(--line)}
+
+.minimap{position:absolute;right:16px;bottom:16px;width:176px;background:rgba(250,249,244,.96);
+  border:1px solid var(--ink);box-shadow:4px 4px 0 rgba(28,28,28,.14);z-index:20;padding:6px}
+.minimap canvas{display:block;width:164px;height:106px;cursor:pointer}
+.mm-l{display:flex;justify-content:space-between;font-family:var(--mono);font-size:7.5px;letter-spacing:.14em;
+  color:#8b8577;padding-top:5px}
+
+.legend{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font-family:var(--mono);font-size:9px;
+  letter-spacing:.1em;color:#948e81;background:rgba(247,246,241,.8);padding:4px 10px;z-index:18;pointer-events:none}
+.legend b{color:#4b473f;font-weight:600}
+
+@media (max-width:760px){
+  .top{height:40px;padding:0 10px}
+  .brand{font-size:9.5px;letter-spacing:.1em}
+  .brand i{display:none}
+  .meta span:nth-child(2),.meta span:nth-child(3){display:none}
+  .toolbar{left:8px;top:8px;transform:none;flex-direction:row;padding:4px;gap:1px}
+  .tsep{width:1px;height:20px;margin:4px 3px}
+  .tool{width:32px;height:32px;font-size:14px}
+  .hud{left:8px;bottom:8px;font-size:8px;padding:4px 7px}
+  .minimap{right:8px;bottom:8px;width:124px;padding:4px}
+  .minimap canvas{width:114px;height:74px}
+  .mm-l{font-size:6.5px}
+  .legend{display:none}
+  .note p{font-size:13px}
+  .t-title h1{font-size:68px}
+}
+@media (prefers-reduced-motion:reduce){
+  .item{transition:none}
+}
+
+</style>
+<!-- 배포용 단일 파일: 외부 CSS/JS/폰트/CDN 의존성 0. 파일 하나로 오프라인 동작. -->
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><b>TERRA</b><span>ARCHIVE</span><i>/ 공간 리서치 보드</i></div>
+    <div class="meta"><span class="saved"><b></b>자동 저장됨</span><span>BOARD 03</span><span>2026</span></div>
+  </header>
+
+  <main class="board" id="board">
+    <div class="grid" id="grid" aria-hidden="true"></div>
+
+    <div class="world" id="world">
+      <!-- title -->
+      <div class="t-title" style="left:240px;top:170px;width:820px">
+        <div class="k">TERRA ARCHIVE / RESEARCH BOARD 03</div>
+        <h1>SPATIAL<br>RESEARCH</h1>
+        <p>2024—2026 · 5개 프로젝트의 도면, 모형, 그리고 판단의 기록</p>
+      </div>
+
+      <!-- group 01 -->
+      <div class="g-label" style="left:240px;top:500px;width:1080px"><b>01</b><span>SITE / 대지 읽기</span><i></i></div>
+
+      <article class="item plan" data-title="대지 계획 · SITE PLAN" style="left:240px;top:548px;width:430px">
+        <div class="cap"><span>SITE PLAN 1:200</span><span>2024</span></div>
+        <svg viewBox="0 0 200 140" aria-label="대지 계획 도면">
+          <g fill="none" stroke="#1c1c1c" stroke-width="0.9">
+            <path d="M12 18h176v104H12z"/>
+            <path d="M12 18l30-8h146l-8 8"/>
+            <path d="M34 40h54v40H34zM106 40h56v26h-56zM106 78h56v32h-56zM34 92h54v18H34z"/>
+            <path d="M60 18v14M130 18v14M12 66h10M188 66h-10" stroke-width="0.55"/>
+            <circle cx="150" cy="106" r="9" stroke-width="0.7"/>
+          </g>
+          <g stroke="#c8452a" stroke-width="0.7" fill="none">
+            <path d="M12 128h176M12 125v6M188 125v6"/>
+          </g>
+          <text x="100" y="136" text-anchor="middle" fill="#c8452a" font-size="5.5" font-family="monospace">42.0 M</text>
+          <text x="196" y="70" fill="#c8452a" font-size="5.5" font-family="monospace" transform="rotate(90 196 70)">28.0 M</text>
+        </svg>
+        <div class="foot"><span>대지 42×28m · 경사 4.2%</span><span>P.01</span></div>
+      </article>
+
+      <article class="item model" data-title="매스 모형 1:200" style="left:700px;top:548px;width:300px">
+        <div class="cap"><span>MASS MODEL</span><span>1:200</span></div>
+        <div class="art a1"><i></i><i></i><i></i></div>
+        <div class="foot"><span>매스 3안 비교</span><span>P.02</span></div>
+      </article>
+
+      <article class="item note y" data-title="메모" style="left:1032px;top:556px;width:236px">
+        <p>북측 도로에서 <b>2.4m</b> 낮아진 대지.<br>진입은 서측 모서리로만 가능.</p>
+        <span class="sign">— site reading, 04.12</span>
+      </article>
+
+      <article class="item plan" data-title="평면 계획 · PLAN" style="left:240px;top:1000px;width:430px">
+        <div class="cap"><span>PLAN LV.1</span><span>2025</span></div>
+        <svg viewBox="0 0 200 140" aria-label="1층 평면 도면">
+          <g fill="none" stroke="#1c1c1c" stroke-width="0.9">
+            <path d="M16 20h168v100H16z"/>
+            <path d="M16 62h72M88 62v58M130 20v42M130 62h54M112 62v22h18"/>
+            <path d="M60 20v10M60 30h8" stroke-width="0.55"/>
+          </g>
+          <g fill="#c8452a" opacity=".85">
+            <circle cx="52" cy="92" r="1.6"/><circle cx="74" cy="106" r="1.6"/><circle cx="152" cy="52" r="1.6"/>
+          </g>
+          <g stroke="#c8452a" stroke-width="0.55" stroke-dasharray="3 2" fill="none">
+            <path d="M88 62h42"/>
+          </g>
+        </svg>
+        <div class="foot"><span>코어 1개 · 기둥 6개</span><span>P.03</span></div>
+      </article>
+
+      <article class="item section" data-title="단면 · SECTION" style="left:700px;top:1000px;width:380px">
+        <div class="cap"><span>SECTION A-A'</span><span>1:100</span></div>
+        <svg viewBox="0 0 220 140" aria-label="단면 도면">
+          <g fill="none" stroke="#1c1c1c" stroke-width="0.9">
+            <path d="M14 118h192"/>
+            <path d="M26 118V58h54v60M80 58l22-16 22 16v60"/>
+            <path d="M124 118V82h52v36"/>
+            <path d="M26 74h54M26 92h54M124 96h52" stroke-width="0.5"/>
+          </g>
+          <g fill="#1c1c1c" opacity=".08"><path d="M26 118V58h54v60z"/><path d="M124 118V82h52v36z"/></g>
+          <g stroke="#c8452a" stroke-width="0.6" fill="none"><path d="M14 126h192"/></g>
+        </svg>
+        <div class="foot"><span>층고 3.2m · 보 0.6m</span><span>P.04</span></div>
+      </article>
+
+      <article class="item text" data-title="판단 메모" style="left:1120px;top:1000px;width:300px">
+        <div class="cap"><span>DECISION LOG</span><span>#12</span></div>
+        <ol>
+          <li><b>코어를 서측에 고정</b> — 채광보다 동선의 명료함.</li>
+          <li><b>층고 3.2m 유지</b> — 설비는 이중바닥으로.</li>
+          <li><b>파사드는 2중</b> — 여름 오후 서광 차단.</li>
+        </ol>
+      </article>
+
+      <!-- group 02 -->
+      <div class="g-label" style="left:1520px;top:500px;width:900px"><b>02</b><span>MASS / 매스 스터디</span><i></i></div>
+
+      <article class="item axo" data-title="액소노메트릭 · AXONOMETRIC" style="left:1520px;top:548px;width:430px">
+        <div class="cap"><span>AXONOMETRIC STUDY</span><span>v3</span></div>
+        <svg viewBox="0 0 240 200" aria-label="액소노메트릭 스터디">
+          <g fill="none" stroke="#1c1c1c" stroke-width="0.9">
+            <path d="M40 132l80-44 80 44-80 44z"/>
+            <path d="M40 132v-56l80-44 80 44v56"/>
+            <path d="M120 88v88"/>
+            <path d="M40 76l80 44 80-44"/>
+            <path d="M120 44v44"/>
+          </g>
+          <g fill="#c8452a" opacity=".12"><path d="M40 132l80-44 80 44v-56l-80-44-80 44z"/></g>
+          <g stroke="#c8452a" stroke-width="0.7" stroke-dasharray="4 3" fill="none">
+            <path d="M120 44v-24M120 20h60"/>
+          </g>
+          <text x="184" y="18" fill="#c8452a" font-size="5" font-family="monospace">H +18.4</text>
+        </svg>
+        <div class="foot"><span>볼륨 3개 → 1개로 통합</span><span>P.05</span></div>
+      </article>
+
+      <article class="item model" data-title="물성 모형" style="left:1980px;top:548px;width:280px">
+        <div class="cap"><span>MATERIAL MODEL</span><span>1:50</span></div>
+        <div class="art a2"><i></i><i></i><i></i></div>
+        <div class="foot"><span>노출 콘크리트 + 오크</span><span>P.06</span></div>
+      </article>
+
+      <article class="item note" data-title="메모" style="left:2290px;top:556px;width:236px">
+        <p>매스를 <b>한 덩어리</b>로 보면<br>2층이 뜨는 느낌이 사라진다.<br>→ 캔틸레버 1.8m 유지.</p>
+        <span class="sign">— mass study, 06.02</span>
+      </article>
+
+      <!-- group 03 -->
+      <div class="g-label" style="left:1520px;top:996px;width:900px"><b>03</b><span>SKIN / 파사드</span><i></i></div>
+
+      <article class="item plan" data-title="파사드 패턴" style="left:1520px;top:1044px;width:420px">
+        <div class="cap"><span>FACADE PATTERN</span><span>1:20</span></div>
+        <svg viewBox="0 0 200 130" aria-label="파사드 패턴 도면">
+          <g stroke="#1c1c1c" stroke-width="0.7" fill="none">
+            <path d="M10 10h180v110H10z"/>
+            <path d="M10 32h180M10 54h180M10 76h180M10 98h180"/>
+            <path d="M28 10v110M68 10v110M108 10v110M148 10v110M178 10v110"/>
+          </g>
+          <g fill="#1c1c1c" opacity=".1"><path d="M28 32h40v22H28zM108 54h40v22h-40zM68 76h40v22H68z"/></g>
+          <g stroke="#c8452a" stroke-width="0.6" fill="none"><path d="M10 120h180M10 117v6M190 117v6"/></g>
+        </svg>
+        <div class="foot"><span>모듈 900×1800</span><span>P.07</span></div>
+      </article>
+
+      <article class="item swatch" data-title="마감 팔레트" style="left:1980px;top:1044px;width:300px">
+        <div class="cap"><span>PALETTE</span><span>06</span></div>
+        <div class="sws">
+          <div><i style="background:#d8d4c8"></i><span>CONCRETE</span></div>
+          <div><i style="background:#a9713f"></i><span>OAK</span></div>
+          <div><i style="background:#2b2b2b"></i><span>STEEL</span></div>
+          <div><i style="background:#c8452a"></i><span>ACCENT</span></div>
+        </div>
+        <div class="foot"><span>외부 4 · 내부 2</span><span>P.08</span></div>
+      </article>
+
+      <article class="item text" data-title="읽은 것들" style="left:2320px;top:1044px;width:300px">
+        <div class="cap"><span>READING</span><span>07</span></div>
+        <ul>
+          <li>《건축과 도시의 형태》</li>
+          <li>《콘크리트의 재발견》</li>
+          <li>《빛과 공간》 — 재독</li>
+          <li>Stewart Brand, <i>How Buildings Learn</i></li>
+        </ul>
+      </article>
+    </div>
+
+    <nav class="toolbar" aria-label="보드 도구">
+      <button type="button" class="tool" id="zoomIn" title="확대" aria-label="확대">+</button>
+      <button type="button" class="tool" id="zoomOut" title="축소" aria-label="축소">−</button>
+      <span class="tsep"></span>
+      <button type="button" class="tool" id="fitBtn" title="전체 보기" aria-label="전체 보기">⌂</button>
+      <button type="button" class="tool" id="noteBtn" title="메모 추가" aria-label="메모 추가">✎</button>
+    </nav>
+
+    <div class="hud"><span id="zoomHud">62%</span><span class="hsep"></span><span id="posHud">X 0 · Y 0</span></div>
+
+    <div class="minimap">
+      <canvas id="mini" width="340" height="220" aria-label="미니맵"></canvas>
+      <div class="mm-l"><span>MINIMAP</span><span id="mmZoom">62%</span></div>
+    </div>
+
+    <div class="legend"><b>휠</b> 줌 · <b>드래그</b> 이동 · <b>클릭</b> 포커스</div>
+  </main>
+</div>
+<script>
+/* TERRA ARCHIVE — infinite 2D board: zoom, pan, pinch, minimap, focus. */
+(() => {
+  'use strict';
+  const board = document.getElementById('board');
+  const world = document.getElementById('world');
+  const zoomHud = document.getElementById('zoomHud');
+  const posHud = document.getElementById('posHud');
+  const mmZoom = document.getElementById('mmZoom');
+  const mini = document.getElementById('mini');
+  const mctx = mini.getContext('2d');
+
+  const WORLD = { w: 4000, h: 2600 };
+  const MIN_Z = 0.4, MAX_Z = 2;
+  const cam = { x: 0, y: 0, z: 0.55 };
+  let anim = null;
+
+  function bounds() {
+    const r = board.getBoundingClientRect();
+    return { w: r.width, h: r.height };
+  }
+
+  function clampZ(z) { return Math.max(MIN_Z, Math.min(MAX_Z, z)); }
+
+  function apply() {
+    world.style.transform = 'translate3d(' + cam.x.toFixed(2) + 'px,' + cam.y.toFixed(2) + 'px,0) scale(' + cam.z.toFixed(4) + ')';
+    const gs = Math.max(10, 24 * cam.z);
+    board.style.backgroundSize = gs.toFixed(2) + 'px ' + gs.toFixed(2) + 'px';
+    board.style.backgroundPosition = cam.x.toFixed(1) + 'px ' + cam.y.toFixed(1) + 'px';
+    zoomHud.textContent = Math.round(cam.z * 100) + '%';
+    mmZoom.textContent = Math.round(cam.z * 100) + '%';
+    const b = bounds();
+    const cx = Math.round((b.w / 2 - cam.x) / cam.z);
+    const cy = Math.round((b.h / 2 - cam.y) / cam.z);
+    posHud.textContent = 'X ' + cx + ' · Y ' + cy;
+    drawMini();
+  }
+
+  function initCam() {
+    const b = bounds();
+    const r = { x: 180, y: 140, w: 2520, h: 1260 };
+    let z = Math.min(b.w / r.w, b.h / r.h) * 0.92;
+    if (b.w < 700) {
+      cam.z = 0.5;
+      centerOn(600, 620, false);
+    } else {
+      z = Math.max(0.42, Math.min(0.72, z));
+      cam.z = z;
+      centerOn(r.x + r.w / 2, r.y + r.h / 2, false);
+    }
+    apply();
+  }
+
+  function centerOn(wx, wy, animate) {
+    const b = bounds();
+    const tx = b.w / 2 - wx * cam.z;
+    const ty = b.h / 2 - wy * cam.z;
+    if (animate) animateTo(tx, ty, cam.z, 520);
+    else { cam.x = tx; cam.y = ty; }
+  }
+
+  function animateTo(tx, ty, tz, dur) {
+    const from = { x: cam.x, y: cam.y, z: cam.z };
+    const t0 = performance.now();
+    if (anim) cancelAnimationFrame(anim);
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      cam.x = from.x + (tx - from.x) * e;
+      cam.y = from.y + (ty - from.y) * e;
+      cam.z = from.z + (tz - from.z) * e;
+      apply();
+      if (k < 1) anim = requestAnimationFrame(step);
+      else anim = null;
+    };
+    anim = requestAnimationFrame(step);
+  }
+
+  function zoomAt(sx, sy, factor) {
+    const nz = clampZ(cam.z * factor);
+    if (nz === cam.z) return;
+    const wx = (sx - cam.x) / cam.z;
+    const wy = (sy - cam.y) / cam.z;
+    cam.z = nz;
+    cam.x = sx - wx * nz;
+    cam.y = sy - wy * nz;
+    apply();
+  }
+
+  /* ── pointer ── */
+  const pts = new Map();
+  let panning = null, pinch = null, moved = 0;
+
+  board.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.toolbar,.minimap,.hud')) return;
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    board.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) {
+      panning = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
+      moved = 0;
+      board.classList.add('pan');
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z };
+      panning = null;
+    }
+  });
+
+  board.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size >= 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const r = board.getBoundingClientRect();
+      const mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+      const target = clampZ(pinch.z * (d / pinch.d));
+      zoomAt(mx, my, target / cam.z);
+      moved = 99;
+      return;
+    }
+    if (!panning) return;
+    const dx = e.clientX - panning.x, dy = e.clientY - panning.y;
+    moved = Math.max(moved, Math.abs(dx) + Math.abs(dy));
+    if (anim) { cancelAnimationFrame(anim); anim = null; }
+    cam.x = panning.cx + dx;
+    cam.y = panning.cy + dy;
+    apply();
+  });
+
+  function endPointer(e) {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (pts.size === 0) {
+      board.classList.remove('pan');
+      if (panning && moved < 6) {
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        const item = el && el.closest ? el.closest('.item') : null;
+        if (item) focusItem(item);
+      }
+      panning = null;
+    }
+  }
+  board.addEventListener('pointerup', endPointer);
+  board.addEventListener('pointercancel', endPointer);
+
+  board.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = board.getBoundingClientRect();
+    const sx = e.clientX - r.left, sy = e.clientY - r.top;
+    const f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0016));
+    if (anim) { cancelAnimationFrame(anim); anim = null; }
+    zoomAt(sx, sy, f);
+  }, { passive: false });
+
+  /* dblclick on empty board → zoom in */
+  board.addEventListener('dblclick', (e) => {
+    if (e.target.closest('.item,.toolbar,.minimap')) return;
+    const r = board.getBoundingClientRect();
+    zoomAt(e.clientX - r.left, e.clientY - r.top, 1.35);
+  });
+
+  /* ── focus ── */
+  let selected = null;
+  function focusItem(el) {
+    if (selected) selected.classList.remove('sel');
+    selected = el;
+    el.classList.add('sel');
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const cx = el.offsetLeft + w / 2;
+    const cy = el.offsetTop + h / 2;
+    const b = bounds();
+    const tz = Math.max(0.85, Math.min(1.15, cam.z < 0.7 ? 0.95 : cam.z));
+    animateTo(b.w / 2 - cx * tz, b.h / 2 - cy * tz, tz, 620);
+  }
+
+  /* ── minimap ── */
+  const MM = { w: 164, h: 106 };
+  function drawMini() {
+    const dpr = 2;
+    mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    mctx.clearRect(0, 0, MM.w, MM.h);
+    mctx.fillStyle = '#f4f2ea';
+    mctx.fillRect(0, 0, MM.w, MM.h);
+    const s = Math.min(MM.w / WORLD.w, MM.h / WORLD.h);
+    const ox = (MM.w - WORLD.w * s) / 2, oy = (MM.h - WORLD.h * s) / 2;
+    mctx.strokeStyle = 'rgba(28,28,28,.28)';
+    mctx.lineWidth = 1;
+    mctx.strokeRect(ox + 0.5, oy + 0.5, WORLD.w * s - 1, WORLD.h * s - 1);
+
+    // item blocks
+    world.querySelectorAll('.item').forEach((el) => {
+      mctx.fillStyle = el.classList.contains('note') ? 'rgba(200,160,60,.55)' : 'rgba(28,28,28,.38)';
+      mctx.fillRect(ox + el.offsetLeft * s, oy + el.offsetTop * s, Math.max(1.5, el.offsetWidth * s), Math.max(1.5, el.offsetHeight * s));
+    });
+
+    // viewport
+    const b = bounds();
+    const vx = (-cam.x / cam.z) * s + ox;
+    const vy = (-cam.y / cam.z) * s + oy;
+    const vw = (b.w / cam.z) * s;
+    const vh = (b.h / cam.z) * s;
+    mctx.strokeStyle = '#c8452a';
+    mctx.lineWidth = 1.4;
+    mctx.strokeRect(vx, vy, vw, vh);
+    mctx.fillStyle = 'rgba(200,69,42,.10)';
+    mctx.fillRect(vx, vy, vw, vh);
+  }
+
+  mini.addEventListener('click', (e) => {
+    const r = mini.getBoundingClientRect();
+    const x = (e.clientX - r.left) * (MM.w / r.width);
+    const y = (e.clientY - r.top) * (MM.h / r.height);
+    const s = Math.min(MM.w / WORLD.w, MM.h / WORLD.h);
+    const ox = (MM.w - WORLD.w * s) / 2, oy = (MM.h - WORLD.h * s) / 2;
+    const wx = (x - ox) / s, wy = (y - oy) / s;
+    const b = bounds();
+    animateTo(b.w / 2 - wx * cam.z, b.h / 2 - wy * cam.z, cam.z, 420);
+  });
+
+  /* ── toolbar ── */
+  document.getElementById('zoomIn').addEventListener('click', () => {
+    const b = bounds();
+    animateTo(b.w / 2 - ((b.w / 2 - cam.x) / cam.z) * clampZ(cam.z * 1.25), b.h / 2 - ((b.h / 2 - cam.y) / cam.z) * clampZ(cam.z * 1.25), clampZ(cam.z * 1.25), 260);
+  });
+  document.getElementById('zoomOut').addEventListener('click', () => {
+    const b = bounds();
+    const nz = clampZ(cam.z * 0.8);
+    const wx = (b.w / 2 - cam.x) / cam.z, wy = (b.h / 2 - cam.y) / cam.z;
+    animateTo(b.w / 2 - wx * nz, b.h / 2 - wy * nz, nz, 260);
+  });
+  document.getElementById('fitBtn').addEventListener('click', () => {
+    const b = bounds();
+    const z = Math.max(MIN_Z, Math.min(0.62, Math.min(b.w / 2700, b.h / 1900) * 0.96));
+    const cx = 1400, cy = 1150;
+    animateTo(b.w / 2 - cx * z, b.h / 2 - cy * z, z, 560);
+  });
+
+  let noteN = 0;
+  document.getElementById('noteBtn').addEventListener('click', (e) => {
+    const b = bounds();
+    const wx = (b.w / 2 - cam.x) / cam.z;
+    const wy = (b.h / 2 - cam.y) / cam.z;
+    const d = document.createElement('article');
+    d.className = 'item note';
+    d.dataset.title = '메모';
+    d.style.left = Math.round(wx - 118) + 'px';
+    d.style.top = Math.round(wy - 70) + 'px';
+    d.style.width = '236px';
+    d.innerHTML = '<p contenteditable="true">새 메모 — 여기에 적어보세요.</p><span class="sign">— just now</span>';
+    world.appendChild(d);
+    d.querySelector('p').addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    focusItem(d);
+    noteN++;
+    setTimeout(() => {
+      const p = d.querySelector('p');
+      p.focus();
+      const r = document.createRange();
+      r.selectNodeContents(p);
+      const sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(r);
+    }, 650);
+  });
+
+  /* keyboard */
+  window.addEventListener('keydown', (e) => {
+    const b = bounds();
+    if (e.key === '+' || e.key === '=') zoomAt(b.w / 2, b.h / 2, 1.2);
+    else if (e.key === '-') zoomAt(b.w / 2, b.h / 2, 0.83);
+    else if (e.key === '0') document.getElementById('fitBtn').click();
+  });
+
+  window.addEventListener('resize', () => { apply(); }, { passive: true });
+
+  initCam();
+})();
+
+</script>
+</body>
+</html>

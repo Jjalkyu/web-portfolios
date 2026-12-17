@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FRAME 24 — 시네마틱 필름 · 모션 프로덕션</title>
+<meta name="description" content="영상 편집기 UI로 만든 가상 프로덕션 스튜디오 FRAME 24. 플레이헤드를 끌어 24초 타임라인을 스크럽하고 LUT과 화면비를 바꿔보세요.">
+<meta name="theme-color" content="#0b0b0d">
+<style>
+:root{
+  --bg:#0b0b0d;
+  --panel:#131316;
+  --panel2:#17171b;
+  --line:#2a2a30;
+  --ink:#e6e6ea;
+  --dim:#8a8a95;
+  --amber:#ffb020;
+  --teal:#37d6c0;
+  --violet:#9b8cff;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg)}
+body{font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased;word-break:keep-all;overscroll-behavior:none}
+button{font-family:inherit;color:inherit}
+.nle{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
+
+/* ── top ── */
+.topbar{flex:none;height:42px;display:flex;align-items:center;gap:14px;padding:0 12px;background:var(--panel);
+  border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;letter-spacing:.2em;font-weight:600}
+.brand b{color:var(--amber);font-weight:700;letter-spacing:.06em}
+.mark{width:12px;height:12px;border:2px solid var(--amber);display:inline-block;position:relative}
+.mark::after{content:"";position:absolute;inset:2px;background:var(--amber)}
+.menu{display:flex;gap:1px}
+.menu button{background:none;border:0;font-size:11px;color:#a9a9b4;padding:4px 8px;border-radius:4px;cursor:pointer}
+.menu button:hover{background:#22222a;color:#fff}
+.proj{flex:1;display:flex;align-items:center;gap:8px;justify-content:center;font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:#c8c8d2}
+.proj .dot{width:6px;height:6px;border-radius:50%;background:var(--teal);box-shadow:0 0 8px var(--teal)}
+.proj-s{color:#6e6e7a;letter-spacing:.04em}
+.top-r{display:flex;align-items:center;gap:8px}
+.badge{font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;color:#9b9ba6;border:1px solid var(--line);padding:3px 6px;border-radius:3px}
+.export{background:var(--amber);color:#1a1200;border:0;font-weight:700;font-size:10.5px;padding:6px 12px;border-radius:4px;cursor:pointer;letter-spacing:.02em}
+.export:hover{filter:brightness(1.08)}
+
+/* ── main ── */
+.main{flex:1;min-height:0;display:flex}
+.bin{width:190px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.bin-h{display:flex;justify-content:space-between;padding:9px 11px 8px;font-family:var(--mono);font-size:8.5px;
+  letter-spacing:.16em;color:#8a8a95;border-bottom:1px solid var(--line)}
+.bin-list{flex:1;overflow:auto;padding:6px}
+.bin-i{display:flex;gap:8px;align-items:center;width:100%;background:none;border:1px solid transparent;border-radius:4px;
+  padding:5px;cursor:pointer;text-align:left;transition:.15s}
+.bin-i:hover{background:#1c1c22;border-color:#2c2c34}
+.bin-i.on{background:#20202a;border-color:var(--amber)}
+.bin-i .th{width:44px;height:28px;flex:none;border-radius:2px;overflow:hidden;position:relative}
+.bin-i .nm{font-family:var(--mono);font-size:8.5px;letter-spacing:.06em;color:#c4c4ce;line-height:1.35}
+.bin-i .nm small{display:block;color:#6e6e7a;font-size:7.5px;letter-spacing:.1em}
+.t-0{background:linear-gradient(120deg,#101a33,#2f4a86)}
+.t-1{background:linear-gradient(120deg,#3a2413,#c08a3a)}
+.t-2{background:linear-gradient(120deg,#0a1620,#1f6b7a)}
+.t-3{background:linear-gradient(120deg,#1a1030,#7a5bd6)}
+.t-4{background:linear-gradient(120deg,#241014,#7a2430)}
+.bin-f{display:flex;justify-content:space-between;padding:8px 10px;border-top:1px solid var(--line);
+  font-family:var(--mono);font-size:7.5px;letter-spacing:.08em;color:#6e6e7a}
+
+/* viewer */
+.viewer{flex:1;min-width:0;display:flex;flex-direction:column;background:#0e0e11}
+.vport{flex:1;min-height:0;display:grid;place-items:center;padding:14px;background:
+  radial-gradient(70% 70% at 50% 40%,#15161c,#08080b)}
+.screen{position:relative;background:#000;overflow:hidden;container-type:size;
+  box-shadow:0 20px 60px -18px rgba(0,0,0,.9),0 0 0 1px #2a2a30}
+.scenes,.scene{position:absolute;inset:0}
+.grade{position:absolute;inset:0;z-index:6;pointer-events:none;mix-blend-mode:soft-light;opacity:0;transition:opacity .35s,background .35s}
+.scene{opacity:0;transition:opacity .18s linear;overflow:hidden}
+.scene.on{opacity:1}
+.slate{position:absolute;left:3cqw;bottom:6.5cqh;display:flex;gap:1.2cqw;font-family:var(--mono);
+  font-size:2.1cqw;letter-spacing:.14em;color:rgba(255,255,255,.5)}
+.slate span{border:1px solid rgba(255,255,255,.22);padding:.3cqw 1cqw}
+.s-k{font-family:var(--mono);font-size:2.2cqw;letter-spacing:.34em;color:rgba(255,255,255,.62);margin-bottom:2.4cqh}
+.s-in{position:absolute;left:8cqw;top:50%;transform:translateY(-46%);z-index:3}
+.s-in h2{margin:0;font-size:11cqw;line-height:.9;letter-spacing:-.05em;font-weight:800}
+.s-in h3{margin:0;font-size:9.4cqw;line-height:.92;letter-spacing:-.045em;font-weight:800}
+.s-in p{margin:2.4cqh 0 0;font-size:2.6cqw;letter-spacing:.02em;color:rgba(255,255,255,.72)}
+
+/* scene 0 */
+.s0{background:linear-gradient(160deg,#070d1c 0%,#0d1b33 48%,#05070f 100%)}
+.s0 .fog{position:absolute;inset:-20%;background:
+  radial-gradient(40% 50% at 24% 40%,rgba(94,140,255,.28),transparent 62%),
+  radial-gradient(36% 44% at 74% 66%,rgba(0,200,190,.18),transparent 64%),
+  radial-gradient(30% 30% at 60% 24%,rgba(160,110,255,.14),transparent 60%);
+  filter:blur(2cqw);animation:fog 12s ease-in-out infinite alternate}
+@keyframes fog{to{transform:translate3d(3%,-2%,0) scale(1.08)}}
+.s0 h2{color:#eaf2ff;text-shadow:0 0 6cqw rgba(110,160,255,.5)}
+.s0 .s-in{opacity:0}
+.scene.on.s0 .s-in{animation:rise 1.2s cubic-bezier(.2,.8,.2,1) .15s both}
+@keyframes rise{from{opacity:0;transform:translateY(-38%)}to{opacity:1;transform:translateY(-46%)}}
+.s0::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 49.7%,rgba(255,255,255,.07) 50%,transparent 50.3%)}
+
+/* scene 1 */
+.s1{background:radial-gradient(60% 80% at 68% 45%,#3a2712 0%,#1a1208 55%,#070604 100%)}
+.s1 .bottle{position:absolute;right:14cqw;top:12cqh;width:22cqw;height:70cqh;border-radius:2cqw 2cqw 3cqw 3cqw;
+  background:linear-gradient(105deg,rgba(255,190,90,.85),rgba(255,140,40,.55) 40%,rgba(120,60,10,.7));
+  box-shadow:0 0 8cqw rgba(255,150,50,.35),inset -1.5cqw 0 3cqw rgba(0,0,0,.35);
+  transform:rotate(6deg)}
+.s1 .bottle::before{content:"";position:absolute;left:38%;top:-16%;width:24%;height:18%;
+  background:linear-gradient(180deg,#2a1a0c,#4a2c10);border-radius:.6cqw}
+.s1 .glow{position:absolute;left:20%;top:30%;width:50cqw;height:50cqw;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,170,70,.3),transparent 62%);filter:blur(3cqw)}
+.s1 h3{color:#ffe9c4;text-shadow:0 0 4cqw rgba(255,160,60,.4)}
+.s1 .s-in{opacity:0}
+.scene.on.s1 .s-in{animation:slideIn .9s cubic-bezier(.2,.8,.2,1) both}
+.scene.on.s1 .bottle{animation:push 5s ease-out both}
+@keyframes slideIn{from{opacity:0;transform:translate(-3cqw,-44%)}to{opacity:1;transform:translate(0,-46%)}}
+@keyframes push{from{transform:rotate(6deg) scale(1.06)}to{transform:rotate(6deg) scale(1)}}
+
+/* scene 2 */
+.s2{background:linear-gradient(180deg,#04070d 0%,#08131f 60%,#050a12 100%)}
+.s2 .city{position:absolute;inset:0;
+  background:
+   repeating-linear-gradient(90deg,rgba(90,160,220,.22) 0 1px,transparent 1px 5.2cqw),
+   repeating-linear-gradient(0deg,rgba(70,130,200,.13) 0 1px,transparent 1px 7cqh);
+  mask-image:linear-gradient(180deg,transparent 6%,#000 40%,#000 82%,transparent);
+  transform:skewY(-7deg) scale(1.2);animation:city 9s linear infinite}
+@keyframes city{to{background-position:0 0, 0 7cqh}}
+.s2 h3{color:#cfe6ff;text-shadow:0 0 5cqw rgba(80,150,255,.45)}
+.s2 .s-in{opacity:0}
+.scene.on.s2 .s-in{animation:rise 1s cubic-bezier(.2,.8,.2,1) both}
+.s2::after{content:"";position:absolute;left:0;right:0;top:62%;height:1px;background:linear-gradient(90deg,transparent,rgba(120,200,255,.6),transparent)}
+
+/* scene 3 */
+.s3{background:#0a0a0c}
+.s3 .kinetic{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;
+  padding-left:9cqw;gap:.6cqh}
+.s3 .kinetic span{font-size:9.6cqw;font-weight:900;letter-spacing:-.055em;line-height:1.14;color:#fff;
+  opacity:0;transform:translateX(-4cqw)}
+.scene.on.s3 .kinetic span:nth-child(1){animation:kin .5s .05s both}
+.scene.on.s3 .kinetic span:nth-child(2){animation:kin .5s .28s both;color:var(--amber)}
+.scene.on.s3 .kinetic span:nth-child(3){animation:kin .5s .5s both}
+@keyframes kin{to{opacity:1;transform:none}}
+.s3 .k2{position:absolute;right:6cqw;bottom:7cqh;color:rgba(255,255,255,.4);font-size:1.9cqw}
+.s3::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 4px);pointer-events:none}
+
+/* scene 4 */
+.s4{background:radial-gradient(60% 60% at 50% 46%,#1a1218,#08070a 70%)}
+.s4 .endg{position:absolute;inset:0;background:conic-gradient(from 120deg at 50% 50%,rgba(255,176,32,.10),transparent 30%,rgba(155,140,255,.10) 60%,transparent 85%)}
+.s4 .s-in.end{left:50%;transform:translate(-50%,-46%);text-align:center;width:100%}
+.s4 .end h2{font-size:16cqw;color:var(--amber);letter-spacing:-.04em}
+.s4 .end p{color:rgba(255,255,255,.6)}
+.scene.on.s4 .s-in.end{animation:riseC 1s cubic-bezier(.2,.8,.2,1) both}
+@keyframes riseC{from{opacity:0;transform:translate(-50%,-38%)}to{opacity:1;transform:translate(-50%,-46%)}}
+
+/* guides + osd */
+.guides{position:absolute;inset:0;z-index:7;pointer-events:none;opacity:0;transition:opacity .2s}
+.guides.on{opacity:1}
+.guides i{position:absolute;background:rgba(255,255,255,.28)}
+.guides i:nth-child(1){left:33.33%;top:0;bottom:0;width:1px}
+.guides i:nth-child(2){left:66.66%;top:0;bottom:0;width:1px}
+.guides i:nth-child(3){top:33.33%;left:0;right:0;height:1px}
+.guides i:nth-child(4){top:66.66%;left:0;right:0;height:1px}
+.osd{position:absolute;left:3cqw;top:4cqh;right:3cqw;display:flex;justify-content:space-between;z-index:8;
+  font-family:var(--mono);font-size:2cqw;letter-spacing:.16em;color:rgba(255,255,255,.55);pointer-events:none}
+.bar.bottom{position:absolute;left:3cqw;right:3cqw;bottom:2.4cqh;display:flex;gap:2.4cqw;z-index:8;
+  font-family:var(--mono);font-size:1.7cqw;letter-spacing:.14em;color:rgba(255,255,255,.34);pointer-events:none}
+
+/* transport */
+.transport{flex:none;height:52px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--panel);
+  border-top:1px solid var(--line)}
+.tp{width:32px;height:30px;border:1px solid var(--line);background:#1a1a20;border-radius:4px;cursor:pointer;
+  font-size:12px;display:grid;place-items:center;color:#c9c9d4;transition:.15s}
+.tp:hover{background:#24242c;border-color:#3a3a46;color:#fff}
+.tp.play{width:40px;background:var(--amber);color:#1a1200;border-color:var(--amber);font-size:13px}
+.tp.play.on{background:#ff5a3c;border-color:#ff5a3c;color:#fff}
+.tp.sm{width:28px;font-size:11px}
+.tp.sm.on{background:#2a2620;border-color:var(--amber);color:var(--amber)}
+.tc{font-family:var(--mono);font-size:19px;letter-spacing:.06em;color:var(--amber);margin-left:8px;font-variant-numeric:tabular-nums}
+.tc-len{font-family:var(--mono);font-size:10px;color:#6e6e7a;letter-spacing:.06em}
+.spacer{flex:1}
+.sc-name{font-family:var(--mono);font-size:9px;letter-spacing:.14em;color:#8a8a95}
+
+/* inspector */
+.insp{width:258px;flex:none;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:0 12px 14px}
+.insp-h{display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:8.5px;
+  letter-spacing:.16em;color:#8a8a95;padding:12px 0 7px;border-bottom:1px solid var(--line);margin-bottom:9px}
+.insp-h span{color:var(--amber)}
+.luts{display:flex;gap:4px;flex-wrap:wrap}
+.lut{flex:1;min-width:40px;background:#1a1a20;border:1px solid var(--line);color:#a9a9b4;font-family:var(--mono);
+  font-size:8px;letter-spacing:.08em;padding:7px 2px;border-radius:3px;cursor:pointer;transition:.15s}
+.lut:hover{background:#24242c;color:#fff}
+.lut.on{background:var(--amber);border-color:var(--amber);color:#1a1200;font-weight:700}
+.sl{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-family:var(--mono);font-size:8px;letter-spacing:.1em;color:#8a8a95}
+.sl span{width:66px;flex:none}
+.sl input{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:3px;background:#2c2c34;border-radius:2px;outline:none}
+.sl input::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;background:var(--amber);cursor:pointer;box-shadow:0 0 0 1px #0b0b0d}
+.sl b{width:26px;text-align:right;color:#d6d6e0;font-weight:400}
+.ratios{display:flex;gap:4px}
+.rt{flex:1;background:#1a1a20;border:1px solid var(--line);color:#a9a9b4;font-family:var(--mono);font-size:9px;
+  padding:7px 2px;border-radius:3px;cursor:pointer}
+.rt:hover{color:#fff;background:#24242c}
+.rt.on{background:#262230;border-color:var(--violet);color:#cbc3ff}
+.chk{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:10px;color:#a9a9b4;cursor:pointer}
+.chk input{accent-color:var(--amber)}
+.info{margin:0;font-family:var(--mono);font-size:8.5px;color:#8a8a95}
+.info div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed #232329}
+.info dt{margin:0;letter-spacing:.1em}
+.info dd{margin:0;color:#c4c4ce;text-align:right}
+
+/* timeline */
+.timeline{flex:none;height:206px;padding-bottom:6px;background:var(--panel2);border-top:1px solid var(--line);display:flex;flex-direction:column}
+.tl-top{flex:none;height:30px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--line)}
+.tl-lbl{font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;color:#8a8a95}
+.tl-tools{display:flex;gap:4px}
+.tl-tools span{font-family:var(--mono);font-size:7.5px;letter-spacing:.1em;color:#6e6e7a;border:1px solid var(--line);
+  padding:2px 5px;border-radius:2px}
+.tl-hint{font-family:var(--mono);font-size:8px;letter-spacing:.1em;color:#5f5f6a}
+.tl-body{flex:1;min-height:0;display:flex}
+.labels{width:34px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--line);background:#111114}
+.lb{flex:1;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:8px;
+  letter-spacing:.08em;color:#6e6e7a;border-bottom:1px solid #1c1c21}
+.lb.spacer{flex:0 0 22px;border-bottom:1px solid var(--line);background:#0e0e11}
+.lanes{flex:1;position:relative;min-width:0;touch-action:none;cursor:crosshair;display:flex;flex-direction:column}
+.ruler{flex:none;height:22px;position:relative;border-bottom:1px solid var(--line);background:#0e0e11}
+.ruler i{position:absolute;bottom:0;width:1px;height:5px;background:#3a3a44}
+.ruler i.maj{height:10px;background:#55555f}
+.ruler b{position:absolute;top:3px;font-family:var(--mono);font-size:7.5px;font-weight:400;color:#6e6e7a;transform:translateX(-50%)}
+.trk{flex:1;min-height:0;position:relative;border-bottom:1px solid #1c1c21;background:
+  repeating-linear-gradient(90deg,#141419 0 1px,transparent 1px 100%)}
+.clipwrap{position:absolute;inset:3px 0}
+.clip{position:absolute;top:0;bottom:0;border-radius:3px;overflow:hidden;cursor:pointer;
+  border:1px solid rgba(0,0,0,.5);font-family:var(--mono);font-size:7.5px;letter-spacing:.06em;color:rgba(255,255,255,.9);
+  display:flex;align-items:center;padding:0 4px;white-space:nowrap;transition:filter .15s}
+.clip:hover{filter:brightness(1.18)}
+.clip.sel{box-shadow:inset 0 0 0 1.5px #fff}
+.c0{background:linear-gradient(180deg,#2f4a86,#20325c)}
+.c1{background:linear-gradient(180deg,#c08a3a,#7d5620)}
+.c2{background:linear-gradient(180deg,#1f6b7a,#124049)}
+.c3{background:linear-gradient(180deg,#7a5bd6,#4a3389)}
+.c4{background:linear-gradient(180deg,#7a2430,#4a131c)}
+.t2{background:linear-gradient(180deg,#3a3355,#241f38);font-size:7px;color:#cfc6ff}
+.t2b{background:linear-gradient(180deg,#2d2a44,#1c1a2c)}
+.a1c{background:repeating-linear-gradient(90deg,#1f4a3c 0 2px,#2e6b56 2px 3px,#1f4a3c 3px 7px);border-color:#2f6b56}
+.playhead{position:absolute;top:0;bottom:0;width:1px;background:var(--amber);z-index:9;pointer-events:none;will-change:left}
+.playhead i{position:absolute;top:0;left:-4px;width:9px;height:9px;background:var(--amber);clip-path:polygon(0 0,100% 0,50% 100%)}
+
+@media (max-width:1000px){
+  .bin{display:none}
+  .insp{width:220px}
+}
+@media (max-width:760px){
+  .topbar{height:38px;gap:8px;padding:0 8px}
+  .menu,.proj-s,.badge{display:none}
+  .proj{justify-content:flex-start;font-size:9px}
+  .export{padding:5px 8px;font-size:9px}
+  .main{flex-direction:column}
+  .viewer{flex:1;min-height:0}
+  .vport{padding:8px}
+  .insp{width:100%;flex:none;display:flex;flex-direction:column;gap:5px;max-height:none;
+    padding:6px 10px 8px;overflow:visible;border-left:0;border-top:1px solid var(--line)}
+  .insp-h,.sl,.info,.chk{display:none}
+  .luts{gap:3px}
+  .lut{font-size:7.5px;padding:6px 1px}
+  .ratios{gap:3px}
+  .rt{padding:6px 2px;font-size:8.5px}
+  .transport{height:44px;gap:5px;padding:0 8px}
+  .tc{font-size:15px;margin-left:4px}
+  .sc-name{display:none}
+  .timeline{height:154px}
+  .tl-hint{display:none}
+  .tl-top{height:26px}
+  .labels{width:26px}
+  .clip{font-size:6.5px}
+}
+@media (prefers-reduced-motion:reduce){
+  .s0 .fog,.s2 .city{animation:none}
+}
+
+</style>
+<!-- 배포용 단일 파일: 외부 CSS/JS/폰트/CDN 의존성 0. 파일 하나로 오프라인 동작. -->
+</head>
+<body>
+<div class="nle">
+  <header class="topbar">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>FRAME<b>24</b></div>
+    <nav class="menu" aria-label="메뉴">
+      <button type="button">File</button><button type="button">Edit</button><button type="button">Clip</button><button type="button">Sequence</button><button type="button">View</button>
+    </nav>
+    <div class="proj"><span class="dot"></span>NOCTURNE_MASTER_v04<span class="proj-s">· 24.000 fps</span></div>
+    <div class="top-r"><span class="badge">4K DCI</span><button type="button" class="export" id="exportBtn">내보내기</button></div>
+  </header>
+
+  <div class="main">
+    <aside class="bin" aria-label="미디어 빈">
+      <div class="bin-h"><span>MEDIA BIN</span><span>5</span></div>
+      <div class="bin-list" id="binList"></div>
+      <div class="bin-f"><span>NOCTURNE / 2026</span><span>62.4 GB</span></div>
+    </aside>
+
+    <section class="viewer">
+      <div class="vport" id="vport">
+        <div class="screen" id="screen">
+          <div class="grade" id="grade"></div>
+          <div class="scenes" id="scenes">
+            <section class="scene s0" data-i="0">
+              <div class="fog"></div>
+              <div class="s-in">
+                <div class="s-k">A FILM BY FRAME 24</div>
+                <h2>NOCTURNE</h2>
+                <p>향은 빛보다 느리게 도착한다</p>
+              </div>
+              <div class="slate"><span>A001</span><span>C003</span></div>
+            </section>
+            <section class="scene s1" data-i="1">
+              <div class="bottle"></div>
+              <div class="glow"></div>
+              <div class="s-in">
+                <div class="s-k">MACRO / 100mm</div>
+                <h3>AMBER<br>GLASS</h3>
+              </div>
+              <div class="slate"><span>A002</span><span>C011</span></div>
+            </section>
+            <section class="scene s2" data-i="2">
+              <div class="city"></div>
+              <div class="s-in">
+                <div class="s-k">SEOUL · 03:12 AM</div>
+                <h3>CITY<br>AFTER<br>RAIN</h3>
+              </div>
+              <div class="slate"><span>B001</span><span>C024</span></div>
+            </section>
+            <section class="scene s3" data-i="3">
+              <div class="kinetic">
+                <span>빛은</span><span>천천히</span><span>번진다</span>
+              </div>
+              <div class="s-k k2">KINETIC TYPOGRAPHY</div>
+            </section>
+            <section class="scene s4" data-i="4">
+              <div class="endg"></div>
+              <div class="s-in end">
+                <div class="s-k">FRAME 24 / MOTION STUDIO</div>
+                <h2>24</h2>
+                <p>hello@frame24.film</p>
+              </div>
+            </section>
+          </div>
+          <div class="guides" id="guides" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="osd"><span id="osdSc">SC 01 / 05</span><span id="osdTc">00:00:00</span></div>
+          <div class="bar bottom" aria-hidden="true"><span>CAM A</span><span>4096×2160</span><span>ISO 800</span></div>
+        </div>
+      </div>
+      <div class="transport">
+        <button type="button" class="tp" id="prevBtn" aria-label="이전 씬">⏮</button>
+        <button type="button" class="tp play" id="playBtn" aria-label="재생">▶</button>
+        <button type="button" class="tp" id="nextBtn" aria-label="다음 씬">⏭</button>
+        <button type="button" class="tp sm" id="loopBtn" aria-pressed="false" aria-label="반복">↻</button>
+        <div class="tc" id="tcBig">00:00:00</div>
+        <div class="tc-len">/ 00:24:00</div>
+        <div class="spacer"></div>
+        <div class="sc-name" id="scName">SC 01 · 미드나이트 블루</div>
+      </div>
+    </section>
+
+    <aside class="insp" aria-label="인스펙터">
+      <div class="insp-h">COLOR / LUT <span id="lutName">NONE</span></div>
+      <div class="luts" id="luts">
+        <button type="button" class="lut on" data-lut="none">NONE</button>
+        <button type="button" class="lut" data-lut="teal">TEAL</button>
+        <button type="button" class="lut" data-lut="warm">WARM</button>
+        <button type="button" class="lut" data-lut="bleach">BLEACH</button>
+        <button type="button" class="lut" data-lut="noir">NOIR</button>
+      </div>
+
+      <div class="insp-h h-basic">BASIC</div>
+      <label class="sl"><span>EXPOSURE</span><input type="range" id="exp" min="-50" max="50" value="0"><b id="expV">0</b></label>
+      <label class="sl"><span>CONTRAST</span><input type="range" id="con" min="50" max="160" value="100"><b id="conV">100</b></label>
+      <label class="sl"><span>SATURATION</span><input type="range" id="sat" min="0" max="200" value="100"><b id="satV">100</b></label>
+
+      <div class="insp-h h-frame">FRAME</div>
+      <div class="ratios" id="ratios">
+        <button type="button" class="rt" data-ar="2.39">2.39:1</button>
+        <button type="button" class="rt on" data-ar="1.7777">16:9</button>
+        <button type="button" class="rt" data-ar="0.5625">9:16</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="guideChk"><span>삼분할 가이드</span></label>
+
+      <div class="insp-h h-clip">CLIP INFO</div>
+      <dl class="info">
+        <div><dt>SEQUENCE</dt><dd>NOCTURNE_MASTER</dd></div>
+        <div><dt>DURATION</dt><dd>24.0 s</dd></div>
+        <div><dt>CLIPS</dt><dd>5 V1 · 3 V2 · 2 A1</dd></div>
+        <div><dt>COLOR</dt><dd>Rec.2020 / HDR10</dd></div>
+      </dl>
+    </aside>
+  </div>
+
+  <footer class="timeline">
+    <div class="tl-top">
+      <div class="tl-lbl">TIMELINE</div>
+      <div class="tl-tools"><span>V1</span><span>V2</span><span>A1</span></div>
+      <div class="spacer"></div>
+      <div class="tl-hint">플레이헤드를 끌어 스크럽 · Space 재생</div>
+    </div>
+    <div class="tl-body">
+      <div class="labels" aria-hidden="true"><div class="lb spacer"></div><div class="lb">V1</div><div class="lb">V2</div><div class="lb">A1</div></div>
+      <div class="lanes" id="lanes">
+        <div class="ruler" id="ruler"></div>
+        <div class="trk" data-track="v1"><div class="clipwrap" id="v1"></div></div>
+        <div class="trk" data-track="v2"><div class="clipwrap" id="v2"></div></div>
+        <div class="trk" data-track="a1"><div class="clipwrap" id="a1"></div></div>
+        <div class="playhead" id="playhead"><i></i></div>
+      </div>
+    </div>
+  </footer>
+</div>
+<script>
+/* FRAME 24 — NLE-style player: scrub, playback, LUT grading, aspect ratios. */
+(() => {
+  'use strict';
+  const SCENES = [
+    { s: 0, e: 5, name: 'SC 01 · 미드나이트 블루', short: 'SC01 NOCTURNE', th: 't-0', cl: 'c0' },
+    { s: 5, e: 10, name: 'SC 02 · 앰버 글라스', short: 'SC02 MACRO', th: 't-1', cl: 'c1' },
+    { s: 10, e: 15, name: 'SC 03 · 비 온 뒤 도시', short: 'SC03 CITY', th: 't-2', cl: 'c2' },
+    { s: 15, e: 20, name: 'SC 04 · 키네틱 타입', short: 'SC04 TYPE', th: 't-3', cl: 'c3' },
+    { s: 20, e: 24, name: 'SC 05 · 엔드 카드', short: 'SC05 END', th: 't-4', cl: 'c4' }
+  ];
+  const DUR = 24;
+
+  const screenEl = document.getElementById('screen');
+  const vport = document.getElementById('vport');
+  const scenesEl = document.getElementById('scenes');
+  const scenes = [...scenesEl.children];
+  const grade = document.getElementById('grade');
+  const playhead = document.getElementById('playhead');
+  const lanes = document.getElementById('lanes');
+  const ruler = document.getElementById('ruler');
+  const playBtn = document.getElementById('playBtn');
+  const tcBig = document.getElementById('tcBig');
+  const osdTc = document.getElementById('osdTc');
+  const osdSc = document.getElementById('osdSc');
+  const scName = document.getElementById('scName');
+  const v1 = document.getElementById('v1');
+  const v2 = document.getElementById('v2');
+  const a1 = document.getElementById('a1');
+  const guides = document.getElementById('guides');
+
+  const S = { t: 0, playing: false, loop: false, lut: 'none', exp: 0, con: 100, sat: 100, ar: 16 / 9, last: 0 };
+
+  /* ── sizing ── */
+  function sizeScreen() {
+    const cs = getComputedStyle(vport);
+    const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    const W = vport.clientWidth - padX;
+    const H = vport.clientHeight - padY;
+    if (W <= 0 || H <= 0) return;
+    let w, h;
+    if (W / H > S.ar) { h = H; w = H * S.ar; } else { w = W; h = W / S.ar; }
+    screenEl.style.width = Math.round(w) + 'px';
+    screenEl.style.height = Math.round(h) + 'px';
+  }
+  window.addEventListener('resize', sizeScreen, { passive: true });
+
+  /* ── timeline build ── */
+  function pct(t) { return (t / DUR) * 100; }
+  function buildRuler() {
+    let html = '';
+    for (let s = 0; s <= DUR; s++) {
+      const maj = s % 5 === 0;
+      html += '<i class="' + (maj ? 'maj' : '') + '" style="left:' + pct(s) + '%"></i>';
+      if (maj) html += '<b style="left:' + pct(s) + '%">' + String(s).padStart(2, '0') + 's</b>';
+    }
+    ruler.innerHTML = html;
+  }
+  function clip(cls, a, b, label) {
+    return '<div class="clip ' + cls + '" style="left:' + pct(a) + '%;width:' + (pct(b) - pct(a)) + '%">' + label + '</div>';
+  }
+  function buildClips() {
+    v1.innerHTML = SCENES.map((sc, i) => clip(sc.cl, sc.s, sc.e, sc.short)).join('');
+    v2.innerHTML =
+      clip('t2', 0.6, 4.4, 'TITLE · NOCTURNE') +
+      clip('t2b', 5.5, 9.2, 'LOWER 3RD') +
+      clip('t2', 10.6, 14.4, 'LOC · SEOUL') +
+      clip('t2b', 15.4, 19.4, 'KINETIC');
+    a1.innerHTML = clip('a1c', 0, 12, 'MUSIC · NOCTURNE_MAIN.wav') + clip('a1c', 12, 24, 'SFX · ROOM_TONE.wav');
+  }
+
+  /* ── bin ── */
+  function buildBin() {
+    const list = document.getElementById('binList');
+    list.innerHTML = SCENES.map((sc, i) =>
+      '<button type="button" class="bin-i" data-i="' + i + '"><span class="th ' + sc.th + '"></span>' +
+      '<span class="nm">' + sc.short + '<small>' + (sc.e - sc.s) + '.0s · 4K</small></span></button>').join('');
+    list.addEventListener('click', (e) => {
+      const b = e.target.closest('.bin-i');
+      if (!b) return;
+      seek(SCENES[+b.dataset.i].s + 0.01);
+    });
+  }
+
+  /* ── timecode ── */
+  function fmt(t) {
+    const total = Math.max(0, Math.min(DUR, t));
+    const m = Math.floor(total / 60);
+    const s = Math.floor(total % 60);
+    const f = Math.floor((total % 1) * 24);
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + ':' + String(f).padStart(2, '0');
+  }
+
+  function sceneAt(t) {
+    for (let i = SCENES.length - 1; i >= 0; i--) if (t >= SCENES[i].s) return i;
+    return 0;
+  }
+
+  let cur = -1;
+  function paint(t) {
+    const i = sceneAt(t);
+    if (i !== cur) {
+      cur = i;
+      scenes.forEach((el, k) => el.classList.toggle('on', k === i));
+      scName.textContent = SCENES[i].name;
+      osdSc.textContent = 'SC ' + String(i + 1).padStart(2, '0') + ' / 05';
+      [...document.querySelectorAll('.bin-i')].forEach((b, k) => b.classList.toggle('on', k === i));
+      [...v1.children].forEach((c, k) => c.classList.toggle('sel', k === i));
+    }
+    playhead.style.left = pct(t) + '%';
+    tcBig.textContent = fmt(t);
+    osdTc.textContent = fmt(t);
+  }
+
+  function seek(t) {
+    S.t = Math.max(0, Math.min(DUR, t));
+    paint(S.t);
+  }
+
+  /* ── playback ── */
+  function loop(ts) {
+    if (!S.last) S.last = ts;
+    const dt = Math.min(0.1, (ts - S.last) / 1000);
+    S.last = ts;
+    if (S.playing) {
+      S.t += dt;
+      if (S.t >= DUR) {
+        if (S.loop) S.t = 0;
+        else { S.t = DUR; setPlaying(false); }
+      }
+      paint(S.t);
+    }
+    requestAnimationFrame(loop);
+  }
+  function setPlaying(on) {
+    S.playing = on;
+    playBtn.classList.toggle('on', on);
+    playBtn.textContent = on ? '❚❚' : '▶';
+    playBtn.setAttribute('aria-label', on ? '일시정지' : '재생');
+    S.last = 0;
+  }
+  playBtn.addEventListener('click', () => {
+    if (!S.playing && S.t >= DUR - 0.01) S.t = 0;
+    setPlaying(!S.playing);
+  });
+  document.getElementById('prevBtn').addEventListener('click', () => {
+    const i = sceneAt(S.t);
+    seek(S.t - SCENES[i].s > 0.6 ? SCENES[i].s : SCENES[Math.max(0, i - 1)].s);
+  });
+  document.getElementById('nextBtn').addEventListener('click', () => {
+    const i = sceneAt(S.t);
+    seek(i < SCENES.length - 1 ? SCENES[i + 1].s : DUR);
+  });
+  const loopBtn = document.getElementById('loopBtn');
+  loopBtn.addEventListener('click', () => {
+    S.loop = !S.loop;
+    loopBtn.classList.toggle('on', S.loop);
+    loopBtn.setAttribute('aria-pressed', String(S.loop));
+  });
+
+  /* ── scrubbing ── */
+  let scrubbing = false;
+  function tFromX(clientX) {
+    const r = lanes.getBoundingClientRect();
+    const x = Math.max(0, Math.min(r.width, clientX - r.left));
+    return (x / r.width) * DUR;
+  }
+  lanes.addEventListener('pointerdown', (e) => {
+    scrubbing = true;
+    lanes.setPointerCapture(e.pointerId);
+    setPlaying(false);
+    seek(tFromX(e.clientX));
+    e.preventDefault();
+  });
+  lanes.addEventListener('pointermove', (e) => {
+    if (!scrubbing) return;
+    seek(tFromX(e.clientX));
+  });
+  const endScrub = () => { scrubbing = false; };
+  lanes.addEventListener('pointerup', endScrub);
+  lanes.addEventListener('pointercancel', endScrub);
+
+  /* ── LUT + grading ── */
+  const LUTS = {
+    none: { f: '', c: 'transparent', o: 0, blend: 'color' },
+    teal: { f: 'saturate(1.08) contrast(1.07)', c: 'linear-gradient(135deg,#0a7285,#053540)', o: 0.5, blend: 'color' },
+    warm: { f: 'saturate(1.12)', c: 'linear-gradient(135deg,#ffb347,#ff6a2e)', o: 0.4, blend: 'color' },
+    bleach: { f: 'saturate(.42) contrast(1.34) brightness(1.1)', c: 'linear-gradient(135deg,#dfe6f0,#8e99a8)', o: 0.2, blend: 'screen' },
+    noir: { f: 'grayscale(1) contrast(1.22)', c: 'transparent', o: 0, blend: 'color' }
+  };
+  function applyGrade() {
+    const l = LUTS[S.lut];
+    screenEl.style.filter = (l.f + ' brightness(' + (1 + S.exp / 100) + ') contrast(' + (S.con / 100) + ') saturate(' + (S.sat / 100) + ')').trim();
+    grade.style.background = l.c;
+    grade.style.opacity = String(l.o);
+    grade.style.mixBlendMode = l.blend;
+  }
+  document.getElementById('luts').addEventListener('click', (e) => {
+    const b = e.target.closest('.lut');
+    if (!b) return;
+    S.lut = b.dataset.lut;
+    [...document.querySelectorAll('.lut')].forEach((x) => x.classList.toggle('on', x === b));
+    document.getElementById('lutName').textContent = b.textContent;
+    applyGrade();
+  });
+  [['exp', 'expV', 'exp'], ['con', 'conV', 'con'], ['sat', 'satV', 'sat']].forEach(([id, out, key]) => {
+    const el = document.getElementById(id);
+    el.addEventListener('input', () => {
+      S[key] = +el.value;
+      document.getElementById(out).textContent = el.value;
+      applyGrade();
+    });
+  });
+
+  /* ── ratio ── */
+  document.getElementById('ratios').addEventListener('click', (e) => {
+    const b = e.target.closest('.rt');
+    if (!b) return;
+    S.ar = parseFloat(b.dataset.ar);
+    [...document.querySelectorAll('.rt')].forEach((x) => x.classList.toggle('on', x === b));
+    sizeScreen();
+  });
+  document.getElementById('guideChk').addEventListener('change', (e) => {
+    guides.classList.toggle('on', e.target.checked);
+  });
+
+  /* ── export toast ── */
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const t = document.createElement('div');
+    t.textContent = '렌더 대기열에 추가됨 · NOCTURNE_MASTER_v04 (데모)';
+    t.style.cssText = 'position:fixed;right:14px;top:52px;z-index:99;background:#1d1d24;border:1px solid #3a3a46;' +
+      'color:#e6e6ea;font:10px/1.4 var(--mono);padding:9px 12px;border-radius:5px;box-shadow:0 12px 30px rgba(0,0,0,.6);transition:opacity .4s';
+    document.body.appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; }, 1600);
+    setTimeout(() => t.remove(), 2100);
+  });
+
+  /* ── keyboard ── */
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); playBtn.click(); }
+    else if (e.key === 'ArrowRight') { setPlaying(false); seek(S.t + 0.5); }
+    else if (e.key === 'ArrowLeft') { setPlaying(false); seek(S.t - 0.5); }
+    else if (e.key === 'l' || e.key === 'L') loopBtn.click();
+  });
+
+  /* ── init ── */
+  if (window.innerWidth <= 760) {
+    S.ar = 0.5625;
+    document.querySelectorAll('.rt').forEach((b) => b.classList.toggle('on', b.dataset.ar === '0.5625'));
+  }
+  buildRuler();
+  buildClips();
+  buildBin();
+  applyGrade();
+  sizeScreen();
+  seek(0);
+  requestAnimationFrame(loop);
+})();
+
+</script>
+</body>
+</html>

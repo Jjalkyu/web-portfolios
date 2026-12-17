@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KRAFTWERK.KR — 스트리트 & 전시 매거진</title>
+<meta name="description" content="거리와 전시를 다루는 인쇄 매거진 KRAFTWERK.KR. 카드를 잡아 던지고, 중력을 뒤집어 보세요. 실제로 작동하는 2D 물리엔진으로 만든 가상 브랜드 데모입니다.">
+<meta name="theme-color" content="#f1ead8">
+<style>
+:root{
+  --paper:#f1ead8;
+  --ink:#0b0b0b;
+  --neon:#e6ff00;
+  --cobalt:#2b32ff;
+  --hot:#ff4d2e;
+  --grotesk:"Helvetica Neue",Helvetica,Arial,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{
+  background:var(--paper);color:var(--ink);font-family:var(--grotesk);
+  -webkit-font-smoothing:antialiased;word-break:keep-all;
+  display:flex;flex-direction:column;height:100dvh;overscroll-behavior:none;
+}
+button{font-family:inherit}
+::selection{background:var(--neon);color:var(--ink)}
+
+/* ── top bar ── */
+.bar{flex:none;display:flex;align-items:stretch;border-bottom:3px solid var(--ink);background:var(--paper);position:relative;z-index:20}
+.logo{display:flex;align-items:baseline;gap:1px;padding:10px 18px 8px;font-weight:900;font-size:clamp(19px,2.05vw,26px);
+  letter-spacing:-.05em;text-decoration:none;color:var(--ink);border-right:3px solid var(--ink);line-height:1;
+  background:var(--neon);flex:none}
+.logo span{font-weight:900}
+.logo em{font-style:normal;font-weight:700;font-size:.52em;letter-spacing:-.02em;translate:0 -1px}
+.tick{flex:1;overflow:hidden;display:flex;align-items:center;min-width:0;position:relative}
+.tick::before,.tick::after{content:"";position:absolute;top:0;bottom:0;width:26px;z-index:2;pointer-events:none}
+.tick::before{left:0;background:linear-gradient(90deg,var(--paper),transparent)}
+.tick::after{right:0;background:linear-gradient(270deg,var(--paper),transparent)}
+.tick-in{display:flex;gap:16px;align-items:center;white-space:nowrap;animation:run 26s linear infinite;
+  font-family:var(--mono);font-size:11px;letter-spacing:.18em;padding-left:10px}
+.tick-in b{color:var(--cobalt);font-size:13px}
+@keyframes run{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.issue{border-left:3px solid var(--ink);padding:6px 14px;font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;
+  display:flex;flex-direction:column;justify-content:center;line-height:1.15;flex:none;text-align:center;background:var(--ink);color:var(--paper)}
+.issue b{font-size:19px;letter-spacing:-.04em;line-height:1;color:var(--neon)}
+
+/* ── field ── */
+.field{flex:1;position:relative;overflow:hidden;min-height:0;
+  background-image:radial-gradient(rgba(11,11,11,.16) 1px, transparent 1px);
+  background-size:22px 22px;background-position:0 0;
+  touch-action:none;cursor:grab}
+.field.grabbing{cursor:grabbing}
+.watermark{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);font-weight:900;
+  font-size:min(34vw,440px);letter-spacing:-.06em;line-height:.8;color:transparent;
+  -webkit-text-stroke:3px rgba(11,11,11,.075);pointer-events:none;user-select:none;white-space:nowrap}
+.rail{position:absolute;left:8px;top:50%;transform:translateY(-50%) rotate(180deg);writing-mode:vertical-rl;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.34em;color:rgba(11,11,11,.42);pointer-events:none}
+.hint{position:absolute;right:14px;bottom:10px;font-family:var(--mono);font-size:9px;letter-spacing:.12em;
+  color:rgba(11,11,11,.5);background:var(--paper);padding:3px 8px;border:2px solid rgba(11,11,11,.14);pointer-events:none}
+
+/* ── bodies ── */
+.bodies{position:absolute;inset:0}
+.body{position:absolute;top:0;left:0;will-change:transform;transform-origin:50% 50%;user-select:none;
+  -webkit-user-select:none;touch-action:none;cursor:grab}
+.body.drag{cursor:grabbing}
+.card{width:100%;height:100%;border:3px solid var(--ink);background:#fbf7ea;
+  box-shadow:7px 7px 0 var(--ink);display:flex;flex-direction:column;overflow:hidden}
+.card .top{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid var(--ink);
+  padding:4px 8px;font-family:var(--mono);font-size:8.5px;letter-spacing:.12em;background:var(--neon)}
+.card .top i{font-style:normal;background:var(--ink);color:var(--neon);padding:1px 5px}
+.card h3{margin:0;padding:8px 10px 2px;font-size:clamp(15px,1.5vw,21px);font-weight:900;letter-spacing:-.045em;line-height:1.06}
+.card p{margin:0;padding:2px 10px 8px;font-size:10.5px;line-height:1.45;color:#3a3a34;font-family:var(--mono);letter-spacing:-.01em}
+.card .art{flex:1;min-height:0;border-top:3px solid var(--ink);position:relative;overflow:hidden}
+.card .art.b1{background:
+   repeating-linear-gradient(45deg,var(--cobalt) 0 10px,#4a50ff 10px 20px)}
+.card .art.b2{background:var(--ink);display:grid;place-items:center}
+.card .art.b2::after{content:"KRAFT";color:var(--neon);font-weight:900;font-size:26px;letter-spacing:-.06em}
+.card .art.b3{background:
+   radial-gradient(circle at 30% 30%,var(--hot) 0 18%, transparent 18.5%),
+   radial-gradient(circle at 66% 62%,var(--cobalt) 0 26%, transparent 26.5%),
+   repeating-linear-gradient(90deg,rgba(11,11,11,.14) 0 2px,transparent 2px 9px),var(--paper)}
+.card .art.b4{background:
+   conic-gradient(from 20deg,var(--neon) 0 25%,var(--ink) 0 50%,var(--neon) 0 75%,var(--ink) 0)}
+.card .art.b5{background:
+   repeating-linear-gradient(0deg,transparent 0 7px,rgba(11,11,11,.85) 7px 9px),var(--neon)}
+.card .foot{display:flex;justify-content:space-between;padding:3px 8px;font-family:var(--mono);font-size:8px;
+  letter-spacing:.12em;border-top:3px solid var(--ink);background:#fffdf5}
+.sticker{width:100%;height:100%;border:3px solid var(--ink);display:grid;place-items:center;text-align:center;
+  font-weight:900;line-height:.92;letter-spacing:-.05em;box-shadow:5px 5px 0 var(--ink);padding:6px;
+  font-size:clamp(13px,1.4vw,19px)}
+.sticker.sq{border-radius:0}
+.sticker.round{border-radius:50%;box-shadow:5px 5px 0 rgba(11,11,11,.9)}
+.sticker.y{background:var(--neon)}
+.sticker.b{background:var(--cobalt);color:#fff}
+.sticker.k{background:var(--ink);color:var(--neon)}
+.sticker.p{background:var(--paper);border-style:dashed}
+.sticker small{display:block;font-family:var(--mono);font-size:7.5px;letter-spacing:.16em;font-weight:600;margin-top:4px}
+.body.sel .card,.body.sel .sticker{box-shadow:0 0 0 4px var(--cobalt),7px 7px 0 var(--ink)}
+
+/* ── sheet ── */
+.sheet{position:absolute;right:0;top:0;bottom:0;width:min(360px,72%);background:#fffdf5;border-left:3px solid var(--ink);
+  padding:22px 20px;transform:translateX(102%);transition:transform .42s cubic-bezier(.22,1,.36,1);z-index:15;
+  display:flex;flex-direction:column;overflow:auto}
+.sheet.on{transform:none}
+.sheet-x{position:absolute;right:14px;top:12px;width:32px;height:32px;border:3px solid var(--ink);background:var(--neon);
+  font-weight:900;font-size:14px;cursor:pointer;line-height:1;padding:0}
+.sheet-k{font-family:var(--mono);font-size:9px;letter-spacing:.22em;background:var(--ink);color:var(--neon);padding:4px 7px;align-self:flex-start}
+.sheet h2{margin:16px 0 6px;font-size:30px;font-weight:900;letter-spacing:-.055em;line-height:1}
+.sheet p{margin:8px 0 0;font-size:13px;line-height:1.8;color:#33332e}
+.sheet-m{display:flex;justify-content:space-between;margin-top:auto;padding-top:16px;border-top:3px solid var(--ink);
+  font-family:var(--mono);font-size:9px;letter-spacing:.12em}
+
+/* ── controls ── */
+.controls{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:3px solid var(--ink);
+  padding:8px 12px;background:var(--paper);position:relative;z-index:20}
+.ctl-l{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:9px;letter-spacing:.16em}
+.dot{width:9px;height:9px;background:var(--cobalt);border:2px solid var(--ink);border-radius:50%;animation:blink 1.4s infinite}
+@keyframes blink{50%{background:var(--neon)}}
+.ctl-r{display:flex;gap:6px;flex-wrap:nowrap}
+.btn{border:3px solid var(--ink);background:#fffdf5;color:var(--ink);font-weight:800;font-size:12px;letter-spacing:-.02em;
+  padding:8px 14px;cursor:pointer;box-shadow:4px 4px 0 var(--ink);transition:transform .12s,box-shadow .12s,background .12s;white-space:nowrap}
+.btn:hover{background:var(--neon)}
+.btn:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
+.btn.ghost{background:var(--ink);color:var(--paper);box-shadow:4px 4px 0 var(--cobalt)}
+.btn.ghost:hover{background:var(--cobalt);color:#fff}
+
+@media (max-width:820px){
+  .tick{display:none}
+  .logo{padding:9px 12px;font-size:21px}
+  .issue{padding:5px 10px;margin-left:auto}
+  .rail{display:none}
+  .hint{font-size:8px;right:8px}
+  .controls{padding:7px 8px;gap:8px}
+  .ctl-l{font-size:7.5px;letter-spacing:.1em;flex:none}
+  .ctl-r{gap:4px;flex:1;justify-content:flex-end}
+  .btn{font-size:10px;padding:8px 8px;box-shadow:3px 3px 0 var(--ink);flex:1;max-width:84px}
+  .btn.ghost{box-shadow:3px 3px 0 var(--cobalt)}
+  .watermark{font-size:52vw}
+  .sheet{width:100%}
+}
+@media (max-width:430px){
+  .ctl-l{display:none}
+  .btn{max-width:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .tick-in{animation:none}
+  .dot{animation:none}
+}
+
+</style>
+<!-- 배포용 단일 파일: 외부 CSS/JS/폰트/CDN 의존성 0. 파일 하나로 오프라인 동작. -->
+</head>
+<body>
+<header class="bar">
+  <a class="logo" href="#" aria-label="KRAFTWERK.KR 홈">KRAFT<span>WERK</span><em>.KR</em></a>
+  <div class="tick" aria-hidden="true">
+    <div class="tick-in">
+      <span>거리의 문법</span><b>✳</b><span>ISSUE 09</span><b>✳</b><span>활자 3대째</span><b>✳</b><span>새벽 4시 포토에세이</span><b>✳</b><span>무료 배포</span><b>✳</b>
+      <span>거리의 문법</span><b>✳</b><span>ISSUE 09</span><b>✳</b><span>활자 3대째</span><b>✳</b><span>새벽 4시 포토에세이</span><b>✳</b><span>무료 배포</span><b>✳</b>
+    </div>
+  </div>
+  <div class="issue">ISSUE<br><b>09</b></div>
+</header>
+
+<main class="field" id="field">
+  <div class="watermark" aria-hidden="true">KRAFT</div>
+  <div class="rail" aria-hidden="true">STREET &amp; EXHIBITION MAGAZINE — SEOUL</div>
+  <div class="bodies" id="bodies"></div>
+  <div class="hint" id="hint">잡아서 던지세요 · 두 번 두드리면 열립니다</div>
+
+  <aside class="sheet" id="sheet" aria-hidden="true" aria-label="기사 정보">
+    <button class="sheet-x" id="sheetX" type="button" aria-label="닫기">✕</button>
+    <div class="sheet-k" id="sheetK">EXHIBITION</div>
+    <h2 id="sheetT">거리의 문법</h2>
+    <p id="sheetD">본문</p>
+    <div class="sheet-m"><span id="sheetM">2026 · 서울</span><span id="sheetN">P.042</span></div>
+  </aside>
+</main>
+
+<footer class="controls">
+  <div class="ctl-l"><span class="dot" id="dot"></span><span id="status">BODIES 12 · GRAVITY ↓</span></div>
+  <div class="ctl-r">
+    <button type="button" class="btn" id="gravBtn">중력 반전</button>
+    <button type="button" class="btn" id="boomBtn">폭발</button>
+    <button type="button" class="btn" id="resetBtn">다시 쌓기</button>
+    <button type="button" class="btn ghost" id="pauseBtn">일시정지</button>
+  </div>
+</footer>
+<script>
+/* KRAFTWERK.KR — 2D rigid-body playground (OBB SAT + impulse). No libraries. */
+(() => {
+  'use strict';
+  const field = document.getElementById('field');
+  const layer = document.getElementById('bodies');
+  const statusEl = document.getElementById('status');
+  const sheet = document.getElementById('sheet');
+  const sheetK = document.getElementById('sheetK'), sheetT = document.getElementById('sheetT'),
+    sheetD = document.getElementById('sheetD'), sheetM = document.getElementById('sheetM'),
+    sheetN = document.getElementById('sheetN');
+
+  const ITEMS = [
+    { t: 'BODY', kind: 'card', k: 'EXHIBITION', title: '거리의 문법', sub: '간판·전단·표지판 3년 수집', art: 'b1', meta: '2026 · SEOUL', page: 'P.042' },
+    { t: 'BODY', kind: 'card', k: 'PHOTO ESSAY', title: '새벽 4시', sub: '플래시 없이 찍은 68장', art: 'b2', meta: '2026 · SEOUL', page: 'P.058' },
+    { t: 'BODY', kind: 'card', k: 'INTERVIEW', title: '활자 3대째', sub: '을지로 활판소, 납활자 2만 자', art: 'b3', meta: '2025 · SEOUL', page: 'P.071' },
+    { t: 'BODY', kind: 'card', k: 'COVER', title: 'KRAFT 09', sub: '코발트 위의 네온', art: 'b4', meta: '2026 · DEC', page: 'P.001' },
+    { t: 'BODY', kind: 'card', k: 'TYPE', title: '한글 그로테스크', sub: 'KRAFT Grotesk KR 무료 배포', art: 'b5', meta: '2026 · FREE', page: 'P.088' },
+    { t: 'BODY', kind: 'card', k: 'SOUND WALK', title: '골목의 소리', sub: '을지로 → 청계천 40분', art: 'b1', meta: '2025 · SEOUL', page: 'P.102' },
+    { t: 'STICKER', kind: 'sticker', cls: 'y round', big: 'NEW', small: 'ISSUE 09' },
+    { t: 'STICKER', kind: 'sticker', cls: 'k', big: '무료<br>배포', small: 'FREE' },
+    { t: 'STICKER', kind: 'sticker', cls: 'b', big: 'SOLD<br>OUT', small: '2ND PRINT' },
+    { t: 'STICKER', kind: 'sticker', cls: 'p', big: 'SEOUL', small: '2026' },
+    { t: 'STICKER', kind: 'sticker', cls: 'y', big: '✳ 3px', small: 'BORDER' }
+  ];
+
+  const S = { W: 0, H: 0, g: 1750, paused: false, drag: null, bodies: [], t: 0 };
+  const bodies = S.bodies;
+  const STEP = 1 / 120;
+
+  function measure() {
+    const r = field.getBoundingClientRect();
+    S.W = r.width; S.H = r.height;
+  }
+
+  function mkBody(item, i) {
+    const el = document.createElement('div');
+    el.className = 'body';
+    const mobile = S.W < 620;
+    let w, h;
+    if (item.kind === 'card') {
+      w = mobile ? Math.min(228, S.W * 0.6) : Math.min(292, S.W * 0.24);
+      h = w * 0.635;
+      el.innerHTML =
+        '<div class="card"><div class="top"><span>' + item.k + '</span><i>' + String(i + 1).padStart(2, '0') + '</i></div>' +
+        '<h3>' + item.title + '</h3><p>' + item.sub + '</p>' +
+        '<div class="art ' + item.art + '"></div>' +
+        '<div class="foot"><span>' + item.meta + '</span><span>' + item.page + '</span></div></div>';
+    } else {
+      w = mobile ? 76 : 104; h = w;
+      el.innerHTML = '<div class="sticker ' + item.cls + '">' + item.big + '<small>' + item.small + '</small></div>';
+    }
+    el.style.width = w + 'px'; el.style.height = h + 'px';
+    layer.appendChild(el);
+
+    const area = w * h;
+    const mass = area / 26000;
+    const I = mass * (w * w + h * h) / 12;
+    return {
+      el, item, w, h, m: mass, invM: 1 / mass, invI: 1 / I,
+      x: 0, y: 0, a: 0, vx: 0, vy: 0, av: 0, drag: false, sel: false,
+      rest: item.kind === 'card' ? 0.12 : 0.42
+    };
+  }
+
+  function layout() {
+    layer.innerHTML = '';
+    bodies.length = 0;
+    const mobile = S.W < 620;
+    const cols = mobile ? 2 : Math.min(4, Math.max(3, Math.floor(S.W / 330)));
+    const gapX = S.W / cols;
+    ITEMS.forEach((it, i) => {
+      const b = mkBody(it, i);
+      const col = i % cols, row = Math.floor(i / cols);
+      b.x = gapX * (col + 0.5) + (Math.random() - 0.5) * 14;
+      b.y = -220 - row * (mobile ? 190 : 230) - (i % 3) * 40;
+      b.a = (Math.random() - 0.5) * 0.5;
+      b.av = (Math.random() - 0.5) * 0.7;
+      b.sx = b.x; b.sy = b.y; b.sa = b.a;
+      bodies.push(b);
+    });
+    statusEl.textContent = 'BODIES ' + bodies.length + ' · GRAVITY ' + (S.g > 0 ? '↓' : '↑');
+  }
+
+  /* ── geometry ── */
+  function extent(b, ax) { return Math.abs(ax.x) * b.w / 2 + Math.abs(ax.y) * b.h / 2; }
+  function projCenter(b, ax) { return b.x * ax.x + b.y * ax.y; }
+  function axesOf(b) {
+    const c = Math.cos(b.a), s = Math.sin(b.a);
+    return [{ x: c, y: s }, { x: -s, y: c }];
+  }
+
+  function collide(a, b) {
+    if (a.drag || b.drag) {
+      // dragging body pushes others but doesn't get pushed back
+    }
+    const axA = axesOf(a), axB = axesOf(b);
+    let best = Infinity, nx = 0, ny = 0;
+    const axes = [axA[0], axA[1], axB[0], axB[1]];
+    for (let k = 0; k < 4; k++) {
+      const ax = axes[k];
+      const pa = projCenter(a, ax), ea = extent(a, ax);
+      const pb = projCenter(b, ax), eb = extent(b, ax);
+      const overlap = Math.min(pa + ea, pb + eb) - Math.max(pa - ea, pb - eb);
+      if (overlap <= 0) return null;
+      if (overlap < best) { best = overlap; nx = ax.x; ny = ax.y; }
+    }
+    const dx = b.x - a.x, dy = b.y - a.y;
+    if (dx * nx + dy * ny < 0) { nx = -nx; ny = -ny; }
+    return { n: { x: nx, y: ny }, d: best };
+  }
+
+  function resolve(a, b, hit) {
+    const n = hit.n, d = hit.d;
+    const imA = a.drag ? 0 : a.invM, imB = b.drag ? 0 : b.invM;
+    const imSum = imA + imB;
+    if (imSum === 0) return;
+
+    // positional correction
+    const corr = Math.max(0, d - 0.35) * 0.72 / imSum;
+    a.x -= n.x * corr * imA; a.y -= n.y * corr * imA;
+    b.x += n.x * corr * imB; b.y += n.y * corr * imB;
+
+    // contact point (approximate: on A's face toward B)
+    const ea = extent(a, { x: n.x, y: n.y });
+    const cx = a.x + n.x * ea, cy = a.y + n.y * ea;
+    const rAx = cx - a.x, rAy = cy - a.y;
+    const rBx = cx - b.x, rBy = cy - b.y;
+
+    const wA = a.drag ? 0 : a.av, wB = b.drag ? 0 : b.av;
+    const vax = a.vx - wA * rAy, vay = a.vy + wA * rAx;
+    const vbx = b.vx - wB * rBy, vby = b.vy + wB * rBx;
+    const rvx = vbx - vax, rvy = vby - vay;
+    const vn = rvx * n.x + rvy * n.y;
+    if (vn > 0) return;
+
+    const crossA = rAx * n.y - rAy * n.x;
+    const crossB = rBx * n.y - rBy * n.x;
+    const denom = imSum + crossA * crossA * a.invI + crossB * crossB * b.invI;
+    const e = Math.min(a.rest, b.rest);
+    const j = -(1 + e) * vn / denom;
+
+    a.vx -= j * n.x * imA; a.vy -= j * n.y * imA;
+    b.vx += j * n.x * imB; b.vy += j * n.y * imB;
+    a.av -= crossA * j * a.invI * (a.drag ? 0 : 1);
+    b.av += crossB * j * b.invI * (b.drag ? 0 : 1);
+
+    // friction
+    const tx = -n.y, ty = n.x;
+    const vt = rvx * tx + rvy * ty;
+    const crossTA = rAx * ty - rAy * tx;
+    const crossTB = rBx * ty - rBy * tx;
+    const denomT = imSum + crossTA * crossTA * a.invI + crossTB * crossTB * b.invI;
+    let jt = -vt / denomT;
+    const mu = 0.4, lim = Math.abs(j) * mu;
+    jt = Math.max(-lim, Math.min(lim, jt));
+    a.vx -= jt * tx * imA; a.vy -= jt * ty * imA;
+    b.vx += jt * tx * imB; b.vy += jt * ty * imB;
+    a.av -= crossTA * jt * a.invI * (a.drag ? 0 : 1);
+    b.av += crossTB * jt * b.invI * (b.drag ? 0 : 1);
+  }
+
+  function walls(b) {
+    const M = 12;
+    const c = Math.abs(Math.cos(b.a)), s = Math.abs(Math.sin(b.a));
+    const ex = (b.w / 2) * c + (b.h / 2) * s;
+    const ey = (b.w / 2) * s + (b.h / 2) * c;
+    const rest = b.rest;
+    if (b.x - ex < M && !b.drag) { b.x = M + ex; if (b.vx < 0) b.vx = -b.vx * rest; b.av *= 0.9; }
+    if (b.x + ex > S.W - M && !b.drag) { b.x = S.W - M - ex; if (b.vx > 0) b.vx = -b.vx * rest; b.av *= 0.9; }
+    if (b.y - ey < M && !b.drag) { b.y = M + ey; if (b.vy < 0) b.vy = -b.vy * rest; b.vx *= 0.98; }
+    if (b.y + ey > S.H - M && !b.drag) {
+      b.y = S.H - M - ey;
+      if (b.vy > 0) b.vy = -b.vy * rest;
+      if (Math.abs(b.vy) < 22) b.vy = 0;
+      b.vx *= 0.94; b.av *= 0.93;
+      if (Math.abs(b.vx) < 2) b.vx = 0;
+    }
+  }
+
+  function step(dt) {
+    for (const b of bodies) {
+      if (b.drag) continue;
+      b.vy += S.g * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.av * dt;
+      b.vx *= 0.9993; b.av *= 0.988;
+      // clamp crazy speeds
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp > 3000) { b.vx *= 3000 / sp; b.vy *= 3000 / sp; }
+    }
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i], b = bodies[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const rr = (a.w + a.h + b.w + b.h) * 0.5;
+        if (dx * dx + dy * dy > rr * rr) continue;
+        const hit = collide(a, b);
+        if (hit) resolve(a, b, hit);
+      }
+    }
+    for (const b of bodies) walls(b);
+  }
+
+  function render() {
+    for (const b of bodies) {
+      b.el.style.transform = 'translate3d(' + (b.x - b.w / 2).toFixed(2) + 'px,' + (b.y - b.h / 2).toFixed(2) + 'px,0) rotate(' + b.a.toFixed(4) + 'rad)';
+    }
+  }
+
+  let last = 0, acc = 0;
+  function tick(ts) {
+    if (!last) last = ts;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    if (!S.paused) {
+      acc += dt;
+      let n = 0;
+      while (acc >= STEP && n < 5) { step(STEP); acc -= STEP; n++; }
+      if (n === 5) acc = 0;
+    }
+    render();
+    requestAnimationFrame(tick);
+  }
+
+  /* ── interaction ── */
+  function point(e) {
+    const r = field.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function pick(p) {
+    for (let i = bodies.length - 1; i >= 0; i--) {
+      const b = bodies[i];
+      const c = Math.cos(b.a), s = Math.sin(b.a);
+      const dx = p.x - b.x, dy = p.y - b.y;
+      const lx = dx * c + dy * s, ly = -dx * s + dy * c;
+      if (Math.abs(lx) <= b.w / 2 && Math.abs(ly) <= b.h / 2) return b;
+    }
+    return null;
+  }
+  function front(b) {
+    bodies.splice(bodies.indexOf(b), 1);
+    bodies.push(b);
+    bodies.forEach((x, i) => { x.el.style.zIndex = String(i + 1); });
+  }
+
+  let downInfo = null;
+  field.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.sheet')) return;
+    const p = point(e);
+    const b = pick(p);
+    if (!b) return;
+    e.preventDefault();
+    front(b);
+    S.drag = b; b.drag = true;
+    b.el.classList.add('drag');
+    field.classList.add('grabbing');
+    b.offx = b.x - p.x; b.offy = b.y - p.y;
+    b.pvx = 0; b.pvy = 0;
+    b.lx = p.x; b.ly = p.y;
+    downInfo = { b, x: p.x, y: p.y, t: performance.now(), moved: 0 };
+    try { field.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+
+  field.addEventListener('pointermove', (e) => {
+    if (!S.drag) return;
+    const p = point(e);
+    const b = S.drag;
+    const nx = p.x + b.offx, ny = p.y + b.offy;
+    const dx = nx - b.x, dy = ny - b.y;
+    b.vx = dx * 34; b.vy = dy * 34;
+    b.av += (dx * 0.0006);
+    b.x = nx; b.y = ny;
+    if (downInfo) downInfo.moved += Math.abs(p.x - downInfo.x) + Math.abs(p.y - downInfo.y), downInfo.x = p.x, downInfo.y = p.y;
+    // push others out while dragging
+    for (const o of bodies) {
+      if (o === b) continue;
+      const hit = collide(b, o);
+      if (hit) resolve(b, o, hit);
+    }
+  });
+
+  function endDrag(e) {
+    if (!S.drag) return;
+    const b = S.drag;
+    const quick = downInfo && performance.now() - downInfo.t < 380 && downInfo.moved < 9;
+    b.drag = false; b.el.classList.remove('drag');
+    field.classList.remove('grabbing');
+    b.vx = Math.max(-2400, Math.min(2400, b.vx));
+    b.vy = Math.max(-2400, Math.min(2400, b.vy));
+    b.av = Math.max(-9, Math.min(9, b.av));
+    S.drag = null;
+    if (quick) openSheet(b);
+    downInfo = null;
+  }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  /* ── sheet ── */
+  let sel = null;
+  function openSheet(b) {
+    if (b.item.kind !== 'card') return;
+    if (sel) sel.el.classList.remove('sel');
+    sel = b; b.el.classList.add('sel');
+    sheetK.textContent = b.item.k;
+    sheetT.textContent = b.item.title;
+    sheetD.textContent = descOf(b.item);
+    sheetM.textContent = b.item.meta;
+    sheetN.textContent = b.item.page;
+    sheet.classList.add('on');
+    sheet.setAttribute('aria-hidden', 'false');
+  }
+  function descOf(it) {
+    const map = {
+      '거리의 문법': '홍대 골목의 간판·전단·표지판을 3년간 수집한 기록. 47점의 실물과 12명의 인터뷰를 한 권에 담았습니다.',
+      '새벽 4시': '동네 인쇄소와 새벽 시장. 플래시 없이 찍은 68장의 흑백 사진과 짧은 메모.',
+      '활자 3대째': '을지로 활판소 김씨 3대. 납활자 2만 자를 지키는 사람의 하루를 12시간 동안 기록했습니다.',
+      'KRAFT 09': '이번 호 표지. 코발트 위에 네온, 3px 검정 테두리. 인쇄는 2도 별색.',
+      '한글 그로테스크': '자체 제작 헤드라인 서체 KRAFT Grotesk KR. 3개 웨이트를 무료로 배포합니다.',
+      '골목의 소리': '을지로 4가에서 청계천까지 40분. 12개의 필드 레코딩과 지도.'
+    };
+    return map[it.title] || '본문 준비 중입니다.';
+  }
+  function closeSheet() {
+    sheet.classList.remove('on');
+    sheet.setAttribute('aria-hidden', 'true');
+    if (sel) { sel.el.classList.remove('sel'); sel = null; }
+  }
+  document.getElementById('sheetX').addEventListener('click', closeSheet);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+  /* ── controls ── */
+  document.getElementById('gravBtn').addEventListener('click', () => {
+    S.g *= -1;
+    for (const b of bodies) {
+      b.vy += S.g * 0.28;
+      b.av += (Math.random() - 0.5) * 2.4;
+    }
+    statusEl.textContent = 'BODIES ' + bodies.length + ' · GRAVITY ' + (S.g > 0 ? '↓' : '↑');
+  });
+  document.getElementById('boomBtn').addEventListener('click', () => {
+    const cx = S.W / 2, cy = S.H * 0.55;
+    for (const b of bodies) {
+      const dx = b.x - cx, dy = b.y - cy;
+      const d = Math.max(60, Math.hypot(dx, dy));
+      const f = 1500 * (1 - Math.min(0.7, d / (S.W + S.H)));
+      b.vx += (dx / d) * f + (Math.random() - 0.5) * 280;
+      b.vy += (dy / d) * f - 500 + (Math.random() - 0.5) * 240;
+      b.av += (Math.random() - 0.5) * 12;
+    }
+    field.animate([{ filter: 'invert(1)' }, { filter: 'none' }], { duration: 160, easing: 'steps(2)' });
+  });
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    closeSheet();
+    const mobile = S.W < 620;
+    const cols = mobile ? 2 : Math.min(4, Math.max(3, Math.floor(S.W / 330)));
+    const gapX = S.W / cols;
+    bodies.forEach((b, i) => {
+      const col = i % cols, row = Math.floor(i / cols);
+      b.x = gapX * (col + 0.5);
+      b.y = -120 - row * (mobile ? 190 : 230);
+      b.a = (Math.random() - 0.5) * 0.5;
+      b.vx = 0; b.vy = 0; b.av = 0;
+    });
+    bodies.forEach((b, i) => { b.el.style.zIndex = String(i + 1); });
+  });
+  const pb = document.getElementById('pauseBtn');
+  pb.addEventListener('click', () => {
+    S.paused = !S.paused;
+    pb.textContent = S.paused ? '재생' : '일시정지';
+    pb.classList.toggle('ghost', S.paused);
+    statusEl.textContent = 'BODIES ' + bodies.length + ' · ' + (S.paused ? 'PAUSED' : 'GRAVITY ' + (S.g > 0 ? '↓' : '↑'));
+  });
+
+  /* ── init ── */
+  measure();
+  layout();
+  render();
+  requestAnimationFrame(tick);
+
+  let rt = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = setTimeout(() => {
+      const oldW = S.W, oldH = S.H;
+      measure();
+      if (Math.abs(S.W - oldW) > 80 || Math.abs(S.H - oldH) > 80) {
+        // keep the pile inside the new field
+        bodies.forEach((b) => {
+          b.x = Math.min(S.W - b.w / 2, Math.max(b.w / 2, b.x));
+          b.y = Math.min(S.H - b.h / 2, Math.max(b.h / 2, b.y));
+        });
+      }
+    }, 160);
+  }, { passive: true });
+})();
+
+</script>
+</body>
+</html>
