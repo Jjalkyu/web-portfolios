@@ -1,0 +1,2480 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ATELIER NOIR — 360° Hanger Lookbook</title>
+<meta name="description" content="행거에 걸린 옷을 골라 옷걸이에서 꺼내 360도로 돌려 보는 인터랙티브 의류 쇼핑몰 데모. 가상 브랜드 ATELIER NOIR의 웹 포트폴리오 예시입니다.">
+<meta name="theme-color" content="#0b0a09">
+<meta name="color-scheme" content="dark">
+<style>
+/* ============================================================
+   ATELIER NOIR — 360° Hanger Lookbook
+   self-contained · no external CDN · WebGL + DOM
+   ============================================================ */
+:root{
+  --ink:#0b0a09;
+  --ink-2:#131110;
+  --ink-3:#1c1917;
+  --paper:#efe9df;
+  --paper-2:#cfc7ba;
+  --muted:#8d8477;
+  --muted-2:#6a6258;
+  --line:rgba(239,233,223,.13);
+  --line-2:rgba(239,233,223,.07);
+  --gold:#cbb899;
+  --gold-dim:#9a8b72;
+  --serif:"Didot","Bodoni MT","Playfair Display","Times New Roman","Nanum Myeongjo",serif;
+  --sans:"Helvetica Neue",Helvetica,Arial,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",system-ui,sans-serif;
+  --mono:"SF Mono",ui-monospace,"Menlo","Consolas","Noto Sans Mono",monospace;
+  --ease:cubic-bezier(.22,.61,.22,1);
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --pad:clamp(18px,3.2vw,44px);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--ink);
+  color:var(--paper);
+  font-family:var(--sans);
+  font-weight:300;
+  line-height:1.6;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+  -webkit-tap-highlight-color:transparent;
+}
+h1,h2,h3,p,ul,li,figure{margin:0;padding:0}
+ul{list-style:none}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+img,svg{display:block}
+.mono{font-family:var(--mono);font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--muted);font-weight:400}
+
+/* ---------- grain / vignette ---------- */
+.grain{
+  position:fixed;inset:0;z-index:60;pointer-events:none;opacity:.30;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='.5'/></svg>");
+  background-size:160px 160px;
+}
+
+/* ---------- loader ---------- */
+.loader{
+  position:fixed;inset:0;z-index:80;background:var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;
+  transition:opacity .9s var(--ease),visibility .9s;
+}
+.loader.is-done{opacity:0;visibility:hidden}
+.loader__brand{font-family:var(--serif);font-size:clamp(20px,3vw,30px);letter-spacing:.34em;color:var(--paper)}
+.loader__brand em{font-style:normal;color:var(--gold);font-size:.5em;vertical-align:super;letter-spacing:0}
+.loader__bar{width:min(210px,42vw);height:1px;background:rgba(239,233,223,.16);overflow:hidden}
+.loader__bar i{display:block;height:100%;width:100%;background:var(--gold);transform:scaleX(0);transform-origin:0 50%;transition:transform .5s var(--ease)}
+.loader__txt{font-family:var(--mono);font-size:9px;letter-spacing:.3em;color:var(--muted-2)}
+
+/* ============================================================
+   STAGE
+   ============================================================ */
+.stage{
+  position:relative;
+  height:100svh;
+  min-height:600px;
+  overflow:hidden;
+  isolation:isolate;
+  touch-action:pan-y;
+  background:var(--ink);
+}
+.stage__bg{
+  position:absolute;inset:0;z-index:0;
+  background:
+    radial-gradient(72% 54% at 50% 10%, #2b2119 0%, #191411 32%, #100e0c 60%, #090807 100%);
+}
+.stage__bg::before{ /* vertical light shaft */
+  content:"";position:absolute;left:50%;top:-10%;width:58%;height:86%;transform:translateX(-50%);
+  background:linear-gradient(to bottom, rgba(203,184,153,.16), rgba(203,184,153,.05) 42%, transparent 78%);
+  filter:blur(34px);opacity:.85;
+}
+.stage__bg::after{ /* floor glow */
+  content:"";position:absolute;left:50%;bottom:-14%;width:80%;height:42%;transform:translateX(-50%);
+  background:radial-gradient(50% 50% at 50% 60%, rgba(203,184,153,.10), transparent 70%);
+  filter:blur(20px);
+}
+#gl{position:absolute;inset:0;z-index:1;width:100%;height:100%;display:block;pointer-events:none}
+.stage__vignette{
+  position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:radial-gradient(104% 78% at 50% 42%, transparent 32%, rgba(6,5,4,.62) 78%, rgba(6,5,4,.92) 100%);
+}
+
+/* interactive hit layer — touch-action:none so a finger on the rail never scrolls the page */
+.hit{
+  position:absolute;inset:0;z-index:3;
+  touch-action:none;
+  cursor:grab;
+  -webkit-user-select:none;user-select:none;
+}
+.hit.is-drag{cursor:grabbing}
+body.mode-viewer .hit{cursor:grab}
+
+/* ---------- nav ---------- */
+.nav{
+  position:absolute;top:0;left:0;right:0;z-index:7;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:20px;
+  padding:calc(var(--pad) * .72) var(--pad);
+  pointer-events:none;
+}
+.nav a,.nav__meta{pointer-events:auto}
+.brand{
+  font-family:var(--serif);font-size:clamp(15px,1.5vw,19px);letter-spacing:.30em;color:var(--paper);
+  display:inline-flex;align-items:flex-start;gap:.35em;white-space:nowrap;
+}
+.brand span{font-family:var(--mono);font-size:8px;letter-spacing:.1em;color:var(--gold);margin-top:.35em}
+.nav__meta{text-align:center;line-height:1.9;font-size:9px;color:var(--muted-2);letter-spacing:.24em}
+.nav__links{display:flex;gap:26px;font-family:var(--mono);font-size:9.5px;letter-spacing:.24em;color:var(--paper-2)}
+.nav__links a{position:relative;padding-bottom:3px;transition:color .3s}
+.nav__links a::after{content:"";position:absolute;left:0;bottom:0;width:100%;height:1px;background:var(--gold);transform:scaleX(0);transform-origin:0 50%;transition:transform .45s var(--ease)}
+.nav__links a:hover{color:var(--paper)}
+.nav__links a:hover::after{transform:scaleX(1)}
+
+/* ============================================================
+   RAIL UI (step 1)
+   ============================================================ */
+.rail-ui{
+  position:absolute;z-index:5;left:var(--pad);bottom:clamp(20px,4.4vh,54px);
+  width:min(360px,42vw);
+  display:flex;flex-direction:column;gap:9px;
+  pointer-events:none;
+  transition:opacity .5s var(--ease),transform .7s var(--ease);
+}
+.rail-ui > *{pointer-events:auto}
+.rail-ui__top{display:flex;align-items:center;gap:14px}
+.rail-ui__count{font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--paper-2)}
+.rail-ui__count i{color:var(--muted-2);font-style:normal;margin:0 4px}
+.rail-ui__rule{flex:1;height:1px;background:linear-gradient(to right,var(--line),transparent)}
+.rail-ui__name{
+  font-family:var(--serif);font-size:clamp(24px,3.1vw,40px);font-weight:400;line-height:1.16;letter-spacing:-.01em;
+  color:var(--paper);
+  transition:opacity .28s var(--ease),transform .32s var(--ease);
+}
+.rail-ui__en{font-family:var(--mono);font-size:9.5px;letter-spacing:.3em;color:var(--gold-dim);text-transform:uppercase}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.tags li{
+  font-family:var(--mono);font-size:9px;letter-spacing:.12em;color:var(--paper-2);
+  border:1px solid var(--line);border-radius:1px;padding:3px 8px;white-space:nowrap;
+}
+.rail-ui__foot{display:flex;align-items:center;gap:16px;margin-top:8px;flex-wrap:wrap}
+.rail-ui__price{font-family:var(--mono);font-size:12.5px;letter-spacing:.1em;color:var(--paper)}
+.rail-ui__price small{color:var(--muted-2);font-size:9px;letter-spacing:.18em;margin-left:6px}
+.cta{
+  display:inline-flex;align-items:center;gap:10px;
+  font-family:var(--mono);font-size:10px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--ink);background:var(--paper);
+  padding:12px 18px;border-radius:2px;
+  transition:background .35s var(--ease),color .35s var(--ease),transform .35s var(--ease);
+}
+.cta i{font-style:normal;transition:transform .35s var(--ease)}
+.cta:hover{background:var(--gold);color:#171310}
+.cta:hover i{transform:translate(2px,-2px)}
+.hint{font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:var(--muted-2);margin-top:2px}
+.hint b{color:var(--gold-dim);font-weight:400}
+
+/* ============================================================
+   VIEWER UI (step 3)
+   ============================================================ */
+.viewer-ui{
+  position:absolute;inset:0;z-index:5;pointer-events:none;
+  opacity:0;visibility:hidden;
+  transition:opacity .55s var(--ease),visibility .55s;
+}
+body.mode-viewer .viewer-ui{opacity:1;visibility:visible}
+body.mode-viewer .rail-ui{opacity:0;transform:translateY(14px);pointer-events:none}
+body.mode-viewer .rail-ui > *{pointer-events:none}
+body.mode-viewer .scrollcue{opacity:0}
+.viewer-ui > *{pointer-events:auto}
+
+/* angle dial */
+.angle{
+  position:absolute;top:calc(var(--pad) * .72 + 46px);right:var(--pad);
+  width:104px;display:flex;flex-direction:column;align-items:center;gap:4px;
+  transition:opacity .5s var(--ease),transform .5s var(--ease);
+}
+.angle__dial{position:relative;width:104px;height:104px}
+.angle__dial svg{width:100%;height:100%;overflow:visible}
+.angle__num{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:1px;
+  font-family:var(--mono);font-size:19px;letter-spacing:.04em;color:var(--paper);
+  padding-bottom:12px;
+}
+.angle__num span{font-size:9px;color:var(--muted)}
+.angle__cap{font-family:var(--mono);font-size:8.5px;letter-spacing:.28em;color:var(--muted-2)}
+
+/* callouts */
+.callouts{position:absolute;inset:0;pointer-events:none;z-index:5}
+.viewer-ui > .callouts{pointer-events:none}
+.viewer-ui > .angle{pointer-events:none}
+.callout{
+  position:absolute;left:0;top:0;opacity:0;will-change:transform,opacity;
+}
+.callout__dot{
+  position:absolute;left:-3.5px;top:-3.5px;width:7px;height:7px;border-radius:50%;
+  background:var(--gold);box-shadow:0 0 0 1px rgba(11,10,9,.6),0 0 14px rgba(203,184,153,.6);
+}
+.callout__dot::after{
+  content:"";position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(203,184,153,.35);
+  animation:ping 2.6s var(--ease-out) infinite;
+}
+@keyframes ping{0%{transform:scale(.6);opacity:.9}70%{transform:scale(1.5);opacity:0}100%{opacity:0}}
+.callout__line{position:absolute;left:0;top:0;height:1px;width:var(--len,58px);background:linear-gradient(to right,rgba(203,184,153,.75),rgba(203,184,153,.12));transform-origin:0 50%}
+.callout__box{
+  position:absolute;top:-9px;left:calc(var(--len,58px) + 7px);white-space:nowrap;
+  padding:2px 0;
+}
+.callout__box b{display:block;font-family:var(--sans);font-weight:400;font-size:12px;letter-spacing:.02em;color:var(--paper)}
+.callout__box em{display:block;font-family:var(--mono);font-style:normal;font-size:8.5px;letter-spacing:.16em;color:var(--gold-dim);text-transform:uppercase;margin-top:2px}
+.callout[data-side="right"] .callout__line{background:linear-gradient(to right,rgba(203,184,153,.75),rgba(203,184,153,.12))}
+.callout[data-side="left"] .callout__line{background:linear-gradient(to left,rgba(203,184,153,.75),rgba(203,184,153,.12))}
+.callout[data-side="left"]{text-align:right}
+.callout[data-side="left"] .callout__box{right:calc(var(--len,58px) + 7px);left:auto}
+.callout[data-side="left"] .callout__line{right:0;left:auto;transform-origin:100% 50%}
+.callout[data-side="left"] .callout__dot{left:auto;right:-3.5px}
+
+/* viewer bottom bar */
+.vbar{
+  position:absolute;left:0;right:0;bottom:0;
+  padding:0 var(--pad) clamp(18px,3.4vh,38px);
+  display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;
+  background:linear-gradient(to top,rgba(8,7,6,.86),rgba(8,7,6,.42) 58%,transparent);
+  padding-top:64px;
+}
+.vbar__info{min-width:0;display:flex;flex-direction:column;gap:8px}
+.vbar__en{font-family:var(--mono);font-size:9px;letter-spacing:.3em;color:var(--gold-dim);text-transform:uppercase}
+.vbar__name{font-family:var(--serif);font-size:clamp(22px,2.6vw,34px);font-weight:400;line-height:1.1;color:var(--paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vbar__price{font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--paper-2)}
+.swatches{display:flex;align-items:center;gap:10px;margin-top:4px}
+.sw{position:relative;width:26px;height:26px;border-radius:50%;border:1px solid rgba(239,233,223,.22);transition:transform .3s var(--ease),border-color .3s}
+.sw::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid transparent;transition:border-color .3s}
+.sw:hover{transform:scale(1.08)}
+.sw.is-on::after{border-color:var(--gold)}
+.sw__name{font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;color:var(--muted);margin-left:6px;text-transform:uppercase}
+.vbar__actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-width:42px;height:42px;padding:0 14px;border-radius:2px;
+  border:1px solid var(--line);background:rgba(239,233,223,.03);
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--paper-2);
+  transition:background .3s,border-color .3s,color .3s,transform .3s;
+}
+.btn:hover{border-color:rgba(203,184,153,.5);color:var(--paper);background:rgba(203,184,153,.08)}
+.btn:active{transform:scale(.97)}
+.btn.is-on{border-color:rgba(203,184,153,.55);color:var(--gold);background:rgba(203,184,153,.10)}
+.btn--ghost{background:transparent}
+.btn--solid{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.btn--solid:hover{background:var(--gold);color:#171310;border-color:var(--gold)}
+.vclose{
+  position:absolute;top:calc(var(--pad) * .72 + 46px);left:var(--pad);
+  font-family:var(--mono);font-size:9px;letter-spacing:.22em;color:var(--muted);
+  display:inline-flex;align-items:center;gap:8px;
+  transition:color .3s;
+}
+.vclose:hover{color:var(--paper)}
+.vclose::before{content:"";width:22px;height:1px;background:currentColor;opacity:.6}
+
+/* scroll cue */
+.scrollcue{
+  position:absolute;left:50%;bottom:18px;z-index:5;transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:7px;
+  font-family:var(--mono);font-size:8px;letter-spacing:.3em;color:rgba(239,233,223,.42);
+  pointer-events:none;transition:opacity .5s var(--ease);
+}
+.scrollcue i{display:block;width:1px;height:26px;background:linear-gradient(to bottom,rgba(239,233,223,.55),transparent);animation:cue 2.4s var(--ease) infinite}
+@keyframes cue{0%{transform:scaleY(.2);opacity:0;transform-origin:0 0}35%{transform:scaleY(1);opacity:.9;transform-origin:0 0}70%{transform:scaleY(1);opacity:0;transform-origin:0 100%}100%{opacity:0}}
+
+/* hover tag near garments (desktop) */
+.hover-tag{
+  position:absolute;left:0;top:0;z-index:4;pointer-events:none;opacity:0;
+  transform:translate(-50%,0);
+  font-family:var(--mono);font-size:9px;letter-spacing:.2em;color:var(--paper);
+  padding:5px 9px;border:1px solid rgba(203,184,153,.28);background:rgba(11,10,9,.66);
+  backdrop-filter:blur(4px);white-space:nowrap;
+  transition:opacity .2s;
+}
+.hover-tag.is-on{opacity:1}
+body.mode-viewer .hover-tag{opacity:0 !important}
+
+/* ============================================================
+   CONTENT BELOW
+   ============================================================ */
+main{position:relative;z-index:2;background:var(--ink)}
+section{position:relative}
+.sec-pad{padding:clamp(72px,11vh,150px) var(--pad)}
+.sec-head{max-width:1120px;margin:0 auto;display:grid;gap:22px;grid-template-columns:1fr;align-items:end}
+.sec-head h2{font-family:var(--serif);font-weight:400;font-size:clamp(28px,4.4vw,58px);line-height:1.14;letter-spacing:-.015em}
+.sec-head h2 em{font-style:italic;color:var(--gold)}
+.sec-lead{max-width:46ch;color:var(--paper-2);font-size:14px;line-height:1.9}
+.sec-line{height:1px;background:var(--line);margin:0 auto;max-width:1120px}
+
+/* pieces */
+.pieces{border-top:1px solid var(--line);background:linear-gradient(#0b0a09,#0d0c0b)}
+.cards{
+  max-width:1120px;margin:clamp(40px,6vh,72px) auto 0;
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:clamp(12px,1.6vw,22px);
+}
+.card{
+  position:relative;text-align:left;padding:0;border:1px solid var(--line);border-radius:2px;overflow:hidden;
+  background:#100e0d;transition:border-color .4s var(--ease),transform .5s var(--ease);
+  display:flex;flex-direction:column;
+}
+.card:hover{border-color:rgba(203,184,153,.42);transform:translateY(-4px)}
+.card__viz{
+  position:relative;aspect-ratio:4/5;overflow:hidden;
+  background:radial-gradient(120% 90% at 50% 10%,#2a231c,#100e0d 70%);
+}
+.card__viz i{
+  position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);
+  width:56%;aspect-ratio:1/1.42;border-radius:44% 44% 40% 40%/26% 26% 22% 22%;
+  box-shadow:inset 0 -18px 40px rgba(0,0,0,.55),inset 0 10px 26px rgba(255,255,255,.07),0 24px 40px rgba(0,0,0,.5);
+  transition:transform .7s var(--ease),filter .5s;
+  filter:saturate(1);
+}
+.card:hover .card__viz i{transform:translate(-50%,-52%) scale(1.04) rotate(-1.4deg);filter:saturate(1.1) brightness(1.06)}
+.card__viz i::after{
+  content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(0,0,0,.28);
+  box-shadow:0 0 0 1px rgba(255,255,255,.03);
+}
+.card__viz b{
+  position:absolute;left:50%;top:6%;transform:translateX(-50%);
+  width:52%;height:9%;border-bottom:1px solid rgba(255,255,255,.22);border-radius:0 0 60% 60%/0 0 100% 100%;
+  background:linear-gradient(rgba(255,255,255,.10),transparent);
+}
+.card__body{padding:16px 16px 18px;display:flex;flex-direction:column;gap:5px;border-top:1px solid var(--line-2)}
+.card__idx{font-family:var(--mono);font-size:8.5px;letter-spacing:.24em;color:var(--muted-2)}
+.card__name{font-family:var(--serif);font-size:17px;line-height:1.25;color:var(--paper)}
+.card__en{font-family:var(--mono);font-size:8px;letter-spacing:.2em;color:var(--gold-dim);text-transform:uppercase}
+.card__price{font-family:var(--mono);font-size:10px;letter-spacing:.1em;color:var(--muted);margin-top:6px}
+.card__go{
+  display:inline-flex;align-items:center;gap:6px;margin-top:8px;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;color:var(--paper-2);
+}
+.card__go i{font-style:normal;transition:transform .35s var(--ease)}
+.card:hover .card__go{color:var(--gold)}
+.card:hover .card__go i{transform:translate(3px,-3px)}
+
+/* craft */
+.craft{border-top:1px solid var(--line);display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(24px,5vw,80px);align-items:center}
+.craft__text{max-width:520px;display:grid;gap:22px;margin-left:auto}
+.craft__text h2{font-family:var(--serif);font-weight:400;font-size:clamp(26px,3.6vw,46px);line-height:1.2}
+.craft__text h2 em{font-style:italic;color:var(--gold)}
+.craft__text p{color:var(--paper-2);font-size:14px;line-height:1.95}
+.craft__list{display:grid;gap:0;border-top:1px solid var(--line)}
+.craft__list li{display:grid;grid-template-columns:78px 1fr;gap:16px;padding:14px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.craft__list span{font-family:var(--mono);font-size:9px;letter-spacing:.18em;color:var(--gold-dim)}
+.craft__list b{font-weight:400;font-size:13.5px;color:var(--paper)}
+.craft__swatch{
+  position:relative;aspect-ratio:1/1.04;border:1px solid var(--line);border-radius:2px;overflow:hidden;
+  background:
+    repeating-linear-gradient(48deg, rgba(255,255,255,.032) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-48deg, rgba(0,0,0,.18) 0 1px, transparent 1px 9px),
+    radial-gradient(120% 100% at 24% 12%,#6b5a45,#2a231c 58%,#151210);
+  box-shadow:inset 0 0 90px rgba(0,0,0,.7);
+}
+.craft__swatch i{
+  position:absolute;inset:0;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='m'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4'/><feColorMatrix type='saturate' values='0'/></filter><rect width='120' height='120' filter='url(%23m)' opacity='.45'/></svg>");
+  mix-blend-mode:overlay;opacity:.55;
+}
+.craft__swatch figcaption{
+  position:absolute;left:18px;bottom:16px;font-family:var(--mono);font-size:8.5px;letter-spacing:.24em;color:rgba(239,233,223,.6);
+}
+
+/* specs */
+.specs{border-top:1px solid var(--line);background:#0d0c0b}
+.acc{max-width:860px;margin:clamp(30px,5vh,54px) auto 0;border-top:1px solid var(--line)}
+.acc details{border-bottom:1px solid var(--line)}
+.acc summary{
+  list-style:none;cursor:pointer;padding:20px 2px;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  font-family:var(--sans);font-size:15px;color:var(--paper);transition:color .3s;
+}
+.acc summary::-webkit-details-marker{display:none}
+.acc summary:hover{color:var(--gold)}
+.acc summary::after{content:"+";font-family:var(--mono);color:var(--muted);font-size:15px;transition:transform .3s}
+.acc details[open] summary::after{content:"–"}
+.acc__body{padding:0 2px 22px;color:var(--paper-2);font-size:13.5px;line-height:1.95;max-width:70ch}
+.acc__body strong{color:var(--paper);font-weight:400}
+
+/* footer */
+.foot{border-top:1px solid var(--line);padding:clamp(44px,7vh,80px) var(--pad) 40px;background:var(--ink)}
+.foot__top{max-width:1120px;margin:0 auto;display:flex;justify-content:space-between;align-items:flex-start;gap:30px;flex-wrap:wrap}
+.foot__brand{font-family:var(--serif);font-size:clamp(22px,3.4vw,34px);letter-spacing:.22em}
+.foot__meta{display:grid;gap:7px;font-size:11.5px;color:var(--muted);text-align:right;line-height:1.8}
+.foot__meta b{color:var(--paper-2);font-weight:400}
+.foot__note{
+  max-width:1120px;margin:34px auto 0;padding-top:18px;border-top:1px solid var(--line-2);
+  display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;
+  font-family:var(--mono);font-size:8.5px;letter-spacing:.16em;color:var(--muted-2);line-height:2;
+}
+.foot__note a:hover{color:var(--gold)}
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width:1024px){
+  .craft{grid-template-columns:1fr;gap:34px}
+  .craft__text{margin-left:0}
+  .craft__swatch{aspect-ratio:16/10}
+}
+@media (max-width:820px){
+  :root{--pad:18px}
+  .nav{padding:18px 18px 0;align-items:flex-start}
+  .nav__meta{display:none}
+  .nav__links{gap:11px;font-size:8px;letter-spacing:.12em;white-space:nowrap}
+  .nav__links a:nth-child(3){display:none}
+  .brand{font-size:14px;letter-spacing:.24em}
+
+  /* the finger area ends above the info shelf: below it the page scrolls normally */
+  .hit{inset:0 0 30% 0}
+  .rail-ui{
+    left:18px;right:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:auto;
+    gap:7px;padding:14px 15px 15px;
+    background:linear-gradient(to top,rgba(9,8,7,.94),rgba(9,8,7,.62) 70%,rgba(9,8,7,0));
+    border-top:1px solid var(--line-2);
+    backdrop-filter:blur(3px);
+  }
+  .rail-ui__name{font-size:23px}
+  .rail-ui__en{font-size:8.5px;letter-spacing:.24em}
+  .tags{gap:5px}
+  .tags li{font-size:8px;padding:2px 6px}
+  .rail-ui__foot{gap:10px;margin-top:6px;justify-content:space-between}
+  .rail-ui__price{font-size:11.5px}
+  .cta{padding:11px 14px;font-size:9px;letter-spacing:.16em;flex:1;justify-content:center}
+  .hint{font-size:8px;letter-spacing:.1em}
+  .scrollcue{bottom:8px;opacity:.75}
+  .scrollcue i{height:18px}
+
+  .angle{top:60px;right:14px;width:78px}
+  .angle__dial{width:78px;height:78px}
+  .angle__num{font-size:15px;padding-bottom:9px}
+  .angle__cap{font-size:7.5px;letter-spacing:.2em}
+  .vclose{top:auto;bottom:calc(100% + 10px);left:18px}
+
+  .vbar{padding:44px 18px calc(16px + env(safe-area-inset-bottom,0px));gap:14px;align-items:stretch}
+  .vbar__info{gap:5px;width:100%}
+  .vbar__name{font-size:20px}
+  .vbar__price{font-size:10px}
+  .sw{width:23px;height:23px}
+  .sw__name{display:none}
+  .vbar__actions{width:100%;justify-content:space-between;gap:6px}
+  .btn{height:38px;min-width:38px;padding:0 10px;font-size:8.5px;letter-spacing:.12em}
+  .btn--wide{flex:1}
+  .callout__box b{font-size:11px}
+  .callout__box em{font-size:7.5px}
+  .sec-head h2{font-size:clamp(26px,7.4vw,38px)}
+  .cards{grid-template-columns:repeat(2,1fr);gap:10px}
+  .card__name{font-size:15px}
+  .foot__meta{text-align:left}
+}
+@media (max-width:420px){
+  .rail-ui__name{font-size:21px}
+  .rail-ui{padding:12px 13px 13px}
+}
+@media (hover:hover) and (pointer:fine){
+  .card{cursor:pointer}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
+}
+</style>
+</head>
+<body>
+
+<div class="grain" aria-hidden="true"></div>
+
+<div class="loader" id="loader">
+  <div class="loader__brand">ATELIER NOIR<em>®</em></div>
+  <div class="loader__bar"><i id="loaderBar"></i></div>
+  <div class="loader__txt">PREPARING THE RAIL</div>
+</div>
+
+<!-- ============================ STAGE ============================ -->
+<section class="stage" id="stage" aria-label="ATELIER NOIR FW26 컬렉션 — 옷걸이 레일과 360도 뷰어">
+  <div class="stage__bg" aria-hidden="true"></div>
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div class="stage__vignette" aria-hidden="true"></div>
+  <div class="hit" id="hit" role="application" aria-label="좌우로 드래그해 옷을 넘기고, 옷을 탭해 360도로 확인하세요"></div>
+
+  <header class="nav">
+    <a class="brand" href="#stage" aria-label="ATELIER NOIR 홈">ATELIER NOIR<span>®</span></a>
+    <p class="nav__meta mono">FW 26 / 27 — SCULPTED VOLUME<br>SEOUL · PARIS</p>
+    <nav class="nav__links" aria-label="컬렉션 메뉴">
+      <a href="#pieces">COLLECTION</a>
+      <a href="#craft">CRAFT</a>
+      <a href="#specs">FIT &amp; CARE</a>
+    </nav>
+  </header>
+
+  <div class="hover-tag" id="hoverTag" aria-hidden="true"></div>
+
+  <div class="scrollcue" aria-hidden="true"><span>SCROLL</span><i></i></div>
+
+  <!-- STEP 1 · rail -->
+  <div class="rail-ui" id="railUI">
+    <div class="rail-ui__top">
+      <span class="rail-ui__count"><span id="idxNow">01</span><i>/</i><span id="idxAll">05</span></span>
+      <span class="rail-ui__rule"></span>
+    </div>
+    <h1 class="rail-ui__name" id="gName">오버사이즈 울 코트</h1>
+    <p class="rail-ui__en" id="gEn">OVERSIZED WOOL COAT</p>
+    <ul class="tags" id="gTags"></ul>
+    <div class="rail-ui__foot">
+      <p class="rail-ui__price" id="gPrice">₩1,280,000</p>
+      <button class="cta" id="pickBtn">옷걸이에서 꺼내기 <i>↗</i></button>
+    </div>
+    <p class="hint" id="hint"><b>드래그</b>로 옷장을 넘기고 <b>탭</b>해서 360°로 보기</p>
+  </div>
+
+  <!-- STEP 3 · viewer -->
+  <div class="viewer-ui" id="viewerUI" aria-hidden="true">
+    <button class="vclose" id="closeBtn" aria-label="옷걸이로 돌아가기">ESC · 옷걸이로</button>
+    <div class="angle" id="angleBox" aria-hidden="true">
+      <div class="angle__dial" id="dialWrap">
+        <svg viewBox="0 0 100 100" id="dialSvg" aria-hidden="true"></svg>
+        <div class="angle__num"><b id="angleNum">0</b><span>°</span></div>
+      </div>
+      <span class="angle__cap">ROTATION</span>
+    </div>
+    <div class="callouts" id="callouts" aria-hidden="true"></div>
+    <div class="vbar">
+      <div class="vbar__info">
+        <p class="vbar__en" id="vEn">OVERSIZED WOOL COAT</p>
+        <h2 class="vbar__name" id="vName">오버사이즈 울 코트</h2>
+        <p class="vbar__price" id="vPrice">₩1,280,000</p>
+        <div class="swatches" id="swatches" role="group" aria-label="컬러 선택"></div>
+      </div>
+      <div class="vbar__actions">
+        <button class="btn" id="zoomOut" aria-label="축소">−</button>
+        <button class="btn" id="zoomIn" aria-label="확대">+</button>
+        <button class="btn is-on" id="autoBtn" aria-pressed="true">자동 회전</button>
+        <button class="btn btn--solid btn--wide" id="hangBtn">옷걸이로 다시 걸기</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ CONTENT ============================ -->
+<main>
+  <section class="pieces sec-pad" id="pieces">
+    <div class="sec-head">
+      <p class="mono">02 — THE COLLECTION</p>
+      <h2>다섯 벌의 옷, 하나의 <em>실루엣</em></h2>
+      <p class="sec-lead">행거에 걸린 옷을 눌러 옷걸이에서 꺼내면, 앞면·측면·후면이 실시간 3D로 이어집니다. 어깨선이 만들어진 방식과 원단이 빛을 받는 결을 모든 각도에서 확인해 보세요.</p>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="craft sec-pad" id="craft">
+    <div class="craft__swatch" aria-hidden="true"><i></i><figcaption>VIRGIN WOOL TWILL · 840g/m²</figcaption></div>
+    <div class="craft__text">
+      <p class="mono">03 — CRAFT</p>
+      <h2>형태를 만드는 것은 원단이 아니라 <em>각도</em>입니다</h2>
+      <p>같은 옷도 정면에서 보면 평면이고, 30도만 돌아가면 어깨의 볼륨과 라펠이 만드는 그림자가 드러납니다. 이 룩북은 옷을 사진이 아닌 입체 데이터로 렌더링해, 손끝으로 그 각도를 직접 넘겨 볼 수 있게 만들었습니다.</p>
+      <ul class="craft__list">
+        <li><span>PATTERN</span><b>어깨선 · 라펠 · 암홀을 따라 흐르는 곡면 메시</b></li>
+        <li><span>FABRIC</span><b>울 트월 · 가죽 그레인 · 니트 리브 · 립스탑 직조 셰이더</b></li>
+        <li><span>LIGHT</span><b>키 · 필 · 림 3점 조명과 각도에 따른 하이라이트</b></li>
+        <li><span>MOTION</span><b>옷걸이 진자 물리 + 60fps 실시간 렌더링</b></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="specs sec-pad" id="specs">
+    <div class="sec-head">
+      <p class="mono">04 — FIT &amp; CARE</p>
+      <h2>입기 전에 알아야 할 것들</h2>
+    </div>
+    <div class="acc">
+      <details open>
+        <summary>사이즈와 핏</summary>
+        <div class="acc__body">모든 제품은 <strong>오버사이즈 실루엣</strong>으로 제작됩니다. 평소 사이즈를 기준으로 선택하시면 되고, 더 여유 있는 착용을 원하시면 한 사이즈 위를 권장합니다. 소매는 손등 중간까지 떨어지는 롱 슬리브입니다.</div>
+      </details>
+      <details>
+        <summary>소재와 관리</summary>
+        <div class="acc__body">버진 울·캐시미어·램스킨은 전문 드라이클리닝을 권장합니다. 테크니컬 원단은 30도 이하 약한 세탁과 자연 건조가 가능하며, 건조기 사용은 피해 주세요. 직사광선을 피해 보관하시면 원단의 광택이 오래 유지됩니다.</div>
+      </details>
+      <details>
+        <summary>제작과 배송</summary>
+        <div class="acc__body">모든 제품은 주문 후 <strong>7~10 영업일</strong> 내 제작되어 출고됩니다. 제작 특성상 단순 변심에 의한 교환·환불은 수령 후 7일 이내에 가능하며, 사이즈 교환은 1회에 한해 무상으로 진행됩니다.</div>
+      </details>
+      <details>
+        <summary>이 페이지에 대하여</summary>
+        <div class="acc__body"><strong>ATELIER NOIR는 실제로 존재하지 않는 가상의 브랜드</strong>이며, 이 사이트는 인터랙티브 웹 제작 역량을 보여주기 위한 포트폴리오 데모입니다. 이미지 대신 실시간 3D 렌더링으로 제품을 구현했고, 외부 라이브러리 없이 단일 HTML 파일로 동작합니다.</div>
+      </details>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="foot__top">
+      <div>
+        <p class="foot__brand">ATELIER NOIR</p>
+        <p class="mono" style="margin-top:10px;color:var(--muted-2)">FW 26 / 27 — SEOUL</p>
+      </div>
+      <div class="foot__meta">
+        <p><b>Interactive Lookbook</b> · WebGL / Canvas / Vanilla JS</p>
+        <p>외부 CDN 0 · 단일 HTML · 60fps</p>
+        <p>가상 브랜드 데모 · 2026</p>
+      </div>
+    </div>
+    <div class="foot__note">
+      <span>DESIGN &amp; CODE — 짤규마케팅스튜디오</span>
+      <span>본 사이트는 포트폴리오 시연을 위해 제작된 가상 브랜드 데모입니다.</span>
+    </div>
+  </footer>
+</main>
+
+<script>
+/* ============================================================
+   02 · mini 3D engine (no libraries)
+   - column-major mat4 math
+   - WebGL1 fabric shader (procedural weave bump, 3-point light)
+   - WebGL1 metal shader (chrome hanger / rail)
+   - parametric surface mesher
+   ============================================================ */
+'use strict';
+
+const PI = Math.PI, TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = t => t * t * (3 - 2 * t);
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeOutQuint = t => 1 - Math.pow(1 - t, 5);
+
+/* ---------- vec3 ---------- */
+function v3(x, y, z) { return [x, y, z]; }
+function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function norm(a) { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+
+/* ---------- mat4 (column major) ---------- */
+function m4() { return new Float32Array(16); }
+
+function m4persp(o, fovy, aspect, near, far) {
+  const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  o[0] = f / aspect; o[1] = 0; o[2] = 0; o[3] = 0;
+  o[4] = 0; o[5] = f; o[6] = 0; o[7] = 0;
+  o[8] = 0; o[9] = 0; o[10] = (far + near) * nf; o[11] = -1;
+  o[12] = 0; o[13] = 0; o[14] = 2 * far * near * nf; o[15] = 0;
+  return o;
+}
+
+function m4lookAt(o, eye, center, up) {
+  let z = norm(sub(eye, center));
+  let x = norm(cross(up, z));
+  let y = cross(z, x);
+  o[0] = x[0]; o[1] = y[0]; o[2] = z[0]; o[3] = 0;
+  o[4] = x[1]; o[5] = y[1]; o[6] = z[1]; o[7] = 0;
+  o[8] = x[2]; o[9] = y[2]; o[10] = z[2]; o[11] = 0;
+  o[12] = -dot(x, eye); o[13] = -dot(y, eye); o[14] = -dot(z, eye); o[15] = 1;
+  return o;
+}
+
+/* model = T(pos + pivot) · R(rz,ry,rx) · S(s) · T(-pivot) */
+function m4model(o, opt) {
+  const s = opt.s === undefined ? 1 : opt.s;
+  const rz = opt.rz || 0, ry = opt.ry || 0, rx = opt.rx || 0;
+  const px = opt.px || 0, py = opt.py || 0, pz = opt.pz || 0;
+  const tx = opt.tx || 0, ty = opt.ty || 0, tz = opt.tz || 0;
+  const cz = Math.cos(rz), sz = Math.sin(rz);
+  const cy = Math.cos(ry), sy = Math.sin(ry);
+  const cx = Math.cos(rx), sx = Math.sin(rx);
+  // R = Rz * Ry * Rx  (row-wise math, then write column-major)
+  const r00 = cz * cy, r01 = cz * sy * sx - sz * cx, r02 = cz * sy * cx + sz * sx;
+  const r10 = sz * cy, r11 = sz * sy * sx + cz * cx, r12 = sz * sy * cx - cz * sx;
+  const r20 = -sy, r21 = cy * sx, r22 = cy * cx;
+  o[0] = r00 * s; o[1] = r10 * s; o[2] = r20 * s; o[3] = 0;
+  o[4] = r01 * s; o[5] = r11 * s; o[6] = r21 * s; o[7] = 0;
+  o[8] = r02 * s; o[9] = r12 * s; o[10] = r22 * s; o[11] = 0;
+  o[12] = tx + px - s * (r00 * px + r01 * py + r02 * pz);
+  o[13] = ty + py - s * (r10 * px + r11 * py + r12 * pz);
+  o[14] = tz + pz - s * (r20 * px + r21 * py + r22 * pz);
+  o[15] = 1;
+  return o;
+}
+
+function m3normal(o, m) {
+  // uniform scale only → rotation part, normalised
+  const s0 = Math.hypot(m[0], m[1], m[2]) || 1;
+  const s1 = Math.hypot(m[4], m[5], m[6]) || 1;
+  const s2 = Math.hypot(m[8], m[9], m[10]) || 1;
+  o[0] = m[0] / s0; o[1] = m[1] / s0; o[2] = m[2] / s0;
+  o[3] = m[4] / s1; o[4] = m[5] / s1; o[5] = m[6] / s1;
+  o[6] = m[8] / s2; o[7] = m[9] / s2; o[8] = m[10] / s2;
+  return o;
+}
+
+/* project world point with proj*view → screen px */
+function projectPoint(out, p, model, view, proj, w, h) {
+  const x = model[0] * p[0] + model[4] * p[1] + model[8] * p[2] + model[12];
+  const y = model[1] * p[0] + model[5] * p[1] + model[9] * p[2] + model[13];
+  const z = model[2] * p[0] + model[6] * p[1] + model[10] * p[2] + model[14];
+  let vx = view[0] * x + view[4] * y + view[8] * z + view[12];
+  let vy = view[1] * x + view[5] * y + view[9] * z + view[13];
+  let vz = view[2] * x + view[6] * y + view[10] * z + view[14];
+  const cw = proj[3] * vx + proj[7] * vy + proj[11] * vz + proj[15];
+  const cx = proj[0] * vx + proj[4] * vy + proj[8] * vz + proj[12];
+  const cy = proj[1] * vx + proj[5] * vy + proj[9] * vz + proj[13];
+  if (cw <= 0.0001) return null;
+  out[0] = (cx / cw * 0.5 + 0.5) * w;
+  out[1] = (1 - (cy / cw * 0.5 + 0.5)) * h;
+  out[2] = vz;
+  return out;
+}
+
+/* ============================================================
+   param surface → mesh
+   fn(u,v) -> [x,y,z]   (u,v in 0..1)
+   ============================================================ */
+function buildSurface(fn, nu, nv, uvFn, shadeFn) {
+  const E = 0.0016;
+  const col = nu + 1;
+  const verts = col * (nv + 1);
+  const pos = new Float32Array(verts * 3);
+  const nrm = new Float32Array(verts * 3);
+  const tan = new Float32Array(verts * 3);
+  const uv = new Float32Array(verts * 2);
+  const shd = new Float32Array(verts);
+  let k = 0;
+  for (let j = 0; j <= nv; j++) {
+    const v = j / nv;
+    for (let i = 0; i <= nu; i++) {
+      const u = i / nu;
+      const p = fn(u, v);
+      const a = fn(u + E, v), b = fn(u - E, v), c = fn(u, v + E), d = fn(u, v - E);
+      const du = sub(a, b), dv = sub(c, d);
+      let n = norm(cross(dv, du));
+      if (!isFinite(n[0])) n = [0, 1, 0];
+      const t = norm(du);
+      const o3 = k * 3, o2 = k * 2;
+      pos[o3] = p[0]; pos[o3 + 1] = p[1]; pos[o3 + 2] = p[2];
+      nrm[o3] = n[0]; nrm[o3 + 1] = n[1]; nrm[o3 + 2] = n[2];
+      tan[o3] = t[0]; tan[o3 + 1] = t[1]; tan[o3 + 2] = t[2];
+      const tuv = uvFn ? uvFn(u, v) : [u, v];
+      uv[o2] = tuv[0]; uv[o2 + 1] = tuv[1];
+      shd[k] = shadeFn ? shadeFn(u, v) : 1;
+      k++;
+    }
+  }
+  const idx = new Uint16Array(nu * nv * 6);
+  let q = 0;
+  for (let j = 0; j < nv; j++) {
+    for (let i = 0; i < nu; i++) {
+      const a = j * col + i, b = a + 1, c = a + col, d = c + 1;
+      idx[q++] = a; idx[q++] = c; idx[q++] = b;
+      idx[q++] = b; idx[q++] = c; idx[q++] = d;
+    }
+  }
+  return { pos, nrm, tan, uv, shade: shd, idx };
+}
+
+/* tube along a polyline */
+function tubeMesh(pts, radius, seg, uvScale) {
+  const n = pts.length - 1;
+  const frames = [];
+  for (let i = 0; i <= n; i++) {
+    const p = pts[i];
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)];
+    const t = norm(sub(b, a));
+    const ref = Math.abs(t[2]) < 0.88 ? [0, 0, 1] : [1, 0, 0];
+    const n1 = norm(cross(t, ref));
+    const n2 = norm(cross(n1, t));
+    frames.push({ p, n1, n2 });
+  }
+  function sample(v) {
+    const s = clamp(v, 0, 1) * n, i = Math.min(n - 1, Math.floor(s)), f = s - i;
+    const A = frames[i], B = frames[i + 1];
+    return {
+      p: [lerp(A.p[0], B.p[0], f), lerp(A.p[1], B.p[1], f), lerp(A.p[2], B.p[2], f)],
+      n1: [lerp(A.n1[0], B.n1[0], f), lerp(A.n1[1], B.n1[1], f), lerp(A.n1[2], B.n1[2], f)],
+      n2: [lerp(A.n2[0], B.n2[0], f), lerp(A.n2[1], B.n2[1], f), lerp(A.n2[2], B.n2[2], f)]
+    };
+  }
+  const fn = (u, v) => {
+    const s = sample(v);
+    const th = u * TAU;
+    const r = typeof radius === 'function' ? radius(v) : radius;
+    return [
+      s.p[0] + (Math.cos(th) * s.n1[0] + Math.sin(th) * s.n2[0]) * r,
+      s.p[1] + (Math.cos(th) * s.n1[1] + Math.sin(th) * s.n2[1]) * r,
+      s.p[2] + (Math.cos(th) * s.n1[2] + Math.sin(th) * s.n2[2]) * r
+    ];
+  };
+  const L = uvScale || 0.3;
+  return buildSurface(fn, seg, Math.max(8, n * 6), (u, v) => [u * L, v * L]);
+}
+
+/* ============================================================
+   WebGL renderer
+   ============================================================ */
+const R = (function () {
+  const canvas = document.getElementById('gl');
+  const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: false, powerPreference: 'high-performance' });
+  if (!gl) { document.documentElement.classList.add('no-webgl'); return null; }
+
+  const VS = `
+precision highp float;
+attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aTan; attribute vec2 aUV; attribute float aShade;
+uniform mat4 uProj, uView, uModel; uniform mat3 uNM;
+varying vec3 vP; varying vec3 vN; varying vec3 vT; varying vec2 vUV; varying float vS;
+void main(){
+  vec4 wp = uModel * vec4(aPos, 1.0);
+  vP = wp.xyz;
+  vN = uNM * aNrm;
+  vT = uNM * aTan;
+  vUV = aUV;
+  vS = aShade;
+  gl_Position = uProj * uView * wp;
+}`;
+
+  const FS_FABRIC = `
+precision highp float;
+varying vec3 vP; varying vec3 vN; varying vec3 vT; varying vec2 vUV; varying float vS;
+uniform vec3 uColor; uniform vec3 uCam; uniform vec3 uKey;
+uniform float uPattern, uDetail, uBump, uRough, uSpec, uSheen, uAmb, uSpot, uOpacity, uShadeMul, uFog;
+
+float hash21(vec2 p){
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i), b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0)), d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm(vec2 p){
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 3; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; }
+  return s;
+}
+float pat(float m, vec2 q){
+  if (m < 0.5) {              /* wool twill */
+    float d = sin((q.x + q.y) * 205.0);
+    return 0.5 + d * 0.09 + (fbm(q * 150.0) - 0.5) * 0.30 + (fbm(q * 410.0) - 0.5) * 0.20;
+  } else if (m < 1.5) {       /* leather grain */
+    float g = fbm(q * 120.0);
+    return 0.5 + pow(clamp(g, 0.0, 1.0), 1.3) * 0.62 - 0.31 + (fbm(q * 380.0) - 0.5) * 0.22;
+  } else if (m < 2.5) {       /* knit rib */
+    float rib = cos(q.x * 300.0);
+    return 0.5 + rib * 0.26 + (fbm(q * 140.0) - 0.5) * 0.16;
+  } else if (m < 3.5) {       /* ripstop grid */
+    float gx = smoothstep(0.70, 0.99, abs(sin(q.x * 150.0)));
+    float gy = smoothstep(0.70, 0.99, abs(sin(q.y * 168.0)));
+    return 0.5 + (gx + gy) * 0.12 + (fbm(q * 300.0) - 0.5) * 0.24;
+  }
+  return 0.5 + (fbm(q * 200.0) - 0.5) * 0.3;
+}
+
+void main(){
+  vec3 N = normalize(vN);
+  if (!gl_FrontFacing) N = -N;
+  vec3 T = vT - N * dot(vT, N);
+  float tl = length(T);
+  T = tl > 0.0001 ? T / tl : normalize(cross(N, vec3(0.0, 1.0, 0.0)));
+  vec3 B = normalize(cross(N, T));
+  vec3 col = uColor;
+
+  if (uDetail > 0.5) {
+    float e = 0.0022;
+    float h0 = pat(uPattern, vUV);
+    float hx = pat(uPattern, vUV + vec2(e, 0.0));
+    float hy = pat(uPattern, vUV + vec2(0.0, e));
+    vec2 g = vec2(hx - h0, hy - h0) / e;
+    N = normalize(N + T * (-g.x * uBump) + B * (-g.y * uBump));
+    col *= 0.95 + 0.10 * h0;
+  }
+
+  vec3 V = normalize(uCam - vP);
+  vec3 L = normalize(uKey);
+  float dk = max(dot(N, L), 0.0);
+  float df = max(dot(N, normalize(vec3(0.78, 0.02, 0.62))), 0.0);
+  float dr = max(dot(N, normalize(vec3(-0.30, 0.52, -0.80))), 0.0);
+  vec3 H = normalize(L + V);
+  float sp = pow(max(dot(N, H), 0.0), mix(9.0, 150.0, 1.0 - uRough)) * uSpec;
+  float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
+
+  vec3 o = col * (uAmb + dk * 1.32 + df * 0.30 + dr * 0.40);
+  o += vec3(1.0, 0.975, 0.93) * sp * 2.4;
+  o += fres * vec3(0.52, 0.48, 0.42) * uSheen;
+  o *= vS * uShadeMul * uSpot;
+  o = vec3(1.0) - exp(-o * 1.16);
+  o = mix(o, vec3(0.043, 0.039, 0.035), uFog);
+  gl_FragColor = vec4(o, uOpacity);
+}`;
+
+  const FS_METAL = `
+precision highp float;
+varying vec3 vP; varying vec3 vN; varying vec3 vT; varying vec2 vUV; varying float vS;
+uniform vec3 uColor; uniform vec3 uCam; uniform vec3 uKey;
+uniform float uRough, uSpot, uOpacity, uFog;
+void main(){
+  vec3 N = normalize(vN);
+  if (!gl_FrontFacing) N = -N;
+  vec3 V = normalize(uCam - vP);
+  vec3 Rr = reflect(-V, N);
+  float sky = smoothstep(-0.62, 0.88, Rr.y);
+  vec3 base = mix(vec3(0.05, 0.05, 0.055), vec3(0.80, 0.81, 0.84), sky * sky);
+  base += vec3(0.30) * pow(max(dot(N, V), 0.0), 5.0);
+  base *= uColor;
+  base *= mix(1.0, 0.7, uRough);
+  base *= uSpot;
+  base = vec3(1.0) - exp(-base * 1.12);
+  base = mix(base, vec3(0.043, 0.039, 0.035), uFog);
+  gl_FragColor = vec4(base, uOpacity);
+}`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+  function program(vs, fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
+    const o = { p, a: {}, u: {} };
+    ['aPos', 'aNrm', 'aTan', 'aUV', 'aShade'].forEach(n => { o.a[n] = gl.getAttribLocation(p, n); });
+    ['uProj', 'uView', 'uModel', 'uNM', 'uColor', 'uCam', 'uKey', 'uPattern', 'uDetail', 'uBump',
+      'uRough', 'uSpec', 'uSheen', 'uAmb', 'uSpot', 'uOpacity', 'uShadeMul', 'uFog'].forEach(n => { o.u[n] = gl.getUniformLocation(p, n); });
+    return o;
+  }
+
+  const P = { fab: null, met: null };
+  function buildPrograms() {
+    P.fab = program(VS, FS_FABRIC);
+    P.met = program(VS, FS_METAL);
+  }
+  buildPrograms();
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.disable(gl.CULL_FACE);            // garments are shells: show both sides
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0, 0, 0, 0);
+
+  const cache = new Map();
+
+  function restore() {
+    cache.clear();
+    buildPrograms();
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(0, 0, 0, 0);
+  }
+
+  function upload(mesh) {
+    const o = {};
+    const mk = (data, size) => {
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      return { b, size, count: data.length / size };
+    };
+    o.pos = mk(mesh.pos, 3);
+    o.nrm = mk(mesh.nrm, 3);
+    o.tan = mk(mesh.tan, 3);
+    o.uv = mk(mesh.uv, 2);
+    o.shade = mk(mesh.shade, 1);
+    o.ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
+    o.count = mesh.idx.length;
+    return o;
+  }
+
+  /** mesh object → GL buffers (memoised) */
+  function mesh(m) {
+    let g = cache.get(m);
+    if (!g) { g = upload(m); cache.set(m, g); }
+    return g;
+  }
+
+  function bind(pr, g) {
+    const pairs = [[pr.a.aPos, g.pos], [pr.a.aNrm, g.nrm], [pr.a.aTan, g.tan], [pr.a.aUV, g.uv], [pr.a.aShade, g.shade]];
+    for (let i = 0; i < pairs.length; i++) {
+      const loc = pairs[i][0], a = pairs[i][1];
+      if (loc < 0) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, a.b);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, a.size, gl.FLOAT, false, 0, 0);
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ib);
+  }
+
+  const nmTmp = new Float32Array(9);
+
+  function draw(item, proj, view, cam) {
+    const mat = item.mat;
+    const pr = mat.kind === 'metal' ? P.met : P.fab;
+    const g = mesh(item.mesh);
+    gl.useProgram(pr.p);
+    bind(pr, g);
+    gl.uniformMatrix4fv(pr.u.uProj, false, proj);
+    gl.uniformMatrix4fv(pr.u.uView, false, view);
+    gl.uniformMatrix4fv(pr.u.uModel, false, item.model);
+    gl.uniformMatrix3fv(pr.u.uNM, false, m3normal(nmTmp, item.model));
+    gl.uniform3fv(pr.u.uColor, mat.color);
+    gl.uniform3fv(pr.u.uCam, cam);
+    gl.uniform3fv(pr.u.uKey, mat.key || [0.42, 0.72, 0.55]);
+    gl.uniform1f(pr.u.uRough, mat.rough === undefined ? 0.8 : mat.rough);
+    gl.uniform1f(pr.u.uSpot, item.spot === undefined ? 1 : item.spot);
+    gl.uniform1f(pr.u.uOpacity, item.opacity === undefined ? 1 : item.opacity);
+    gl.uniform1f(pr.u.uFog, item.fog === undefined ? 0 : item.fog);
+    if (mat.kind !== 'metal') {
+      gl.uniform1f(pr.u.uPattern, mat.pattern || 0);
+      gl.uniform1f(pr.u.uDetail, item.detail === undefined ? 1 : item.detail);
+      gl.uniform1f(pr.u.uBump, mat.bump === undefined ? 0.0022 : mat.bump);
+      gl.uniform1f(pr.u.uSpec, mat.spec === undefined ? 0.12 : mat.spec);
+      gl.uniform1f(pr.u.uSheen, mat.sheen === undefined ? 0.4 : mat.sheen);
+      gl.uniform1f(pr.u.uAmb, mat.amb === undefined ? 0.26 : mat.amb);
+      gl.uniform1f(pr.u.uShadeMul, mat.shadeMul === undefined ? 1 : mat.shadeMul);
+    }
+    gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  function begin(w, h) {
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+
+  return { gl, draw, begin, canvas, restore };
+})();
+/* ============================================================
+   03 · parametric garments
+   각 의류 = 몸통(로프트) + 소매(튜브) + 칼라/라펠(리본) + 디테일(버튼·집·벤트)
+   전부 코드로 생성한 곡면 메시 (외부 모델 파일 0)
+   ============================================================ */
+
+const MOBILE = window.matchMedia('(max-width: 820px)').matches;
+const Q = MOBILE
+  ? { body: 46, bodyV: 34, slv: 16, slvV: 16, rib: 30, disc: 14 }
+  : { body: 66, bodyV: 48, slv: 22, slvV: 20, rib: 40, disc: 18 };
+
+/* ---------- colour ---------- */
+function rgb(hex) {
+  const h = hex.replace('#', '');
+  return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+}
+function mixc(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+
+/* ---------- body loft ---------- */
+function profileAt(knots, v) {
+  if (v <= knots[0].v) return knots[0];
+  const last = knots[knots.length - 1];
+  if (v >= last.v) return last;
+  for (let i = 0; i < knots.length - 1; i++) {
+    const a = knots[i], b = knots[i + 1];
+    if (v >= a.v && v <= b.v) {
+      const t = smoothstep((v - a.v) / (b.v - a.v));
+      return {
+        v,
+        rx: lerp(a.rx, b.rx, t),
+        rz: lerp(a.rz, b.rz, t),
+        n: lerp(a.n, b.n, t),
+        cz: lerp(a.cz || 0, b.cz || 0, t)
+      };
+    }
+  }
+  return last;
+}
+
+function bodySurface(knotsIn, h) {
+  const knots = knotsIn.map(k => ({ v: k.v, rx: k.rx, rz: k.rz, n: k.n, cz: k.cz || 0 }));
+  function point(u, v) {
+    const p = profileAt(knots, v);
+    const th = PI * 0.5 + TAU * u;
+    const c = Math.cos(th), s = Math.sin(th);
+    const ax = Math.sign(c) * Math.pow(Math.abs(c), 2 / p.n);
+    const az = Math.sign(s) * Math.pow(Math.abs(s), 2 / p.n);
+    return [p.rx * ax, v * h, p.cz + p.rz * az];
+  }
+  function normal(u, v) {
+    const e = 0.0025;
+    const a = point(u + e, v), b = point(u - e, v), c = point(u, v + e), d = point(u, v - e);
+    return norm(cross(sub(c, d), sub(a, b)));  // outward
+  }
+  return { point, normal, h, knots };
+}
+
+/* u(0..1 around body) for a given x offset in metres at height y */
+function uForX(surf, y, x) {
+  const p = profileAt(surf.knots, y / surf.h);
+  const frac = clamp(Math.abs(x) / p.rx, 0, 0.995);
+  const c = Math.pow(frac, p.n / 2);
+  const uL = (Math.PI / 2 - Math.acos(c)) / TAU;
+  return x < 0 ? uL : 1 - uL;
+}
+
+/* ---------- sleeves ---------- */
+function sleeveSurface(ptsIn, side) {
+  const pts = ptsIn.map(p => ({ v: p.v, x: p.x, y: p.y, r: p.r, rz: p.rz === undefined ? p.r : p.rz, z: p.z || 0 }));
+  function at(v) {
+    if (v <= pts[0].v) return pts[0];
+    const last = pts[pts.length - 1];
+    if (v >= last.v) return last;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      if (v >= a.v && v <= b.v) {
+        const t = smoothstep((v - a.v) / (b.v - a.v));
+        return {
+          x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t),
+          r: lerp(a.r, b.r, t), rz: lerp(a.rz !== undefined ? a.rz : a.r, b.rz !== undefined ? b.rz : b.r, t),
+          z: lerp(a.z || 0, b.z || 0, t)
+        };
+      }
+    }
+    return last;
+  }
+  function point(u, v) {
+    const p = at(v);
+    const th = TAU * u;
+    return [side * (p.x + Math.cos(th) * p.r), p.y, p.z + Math.sin(th) * p.rz];
+  }
+  function normal(u, v) {
+    const e = 0.003;
+    const a = point(u + e, v), b = point(u - e, v), c = point(u, v + e), d = point(u, v - e);
+    return norm(cross(sub(c, d), sub(a, b)));
+  }
+  const len = Math.abs(pts[0].y - pts[pts.length - 1].y);
+  return { point, normal, at, len, side, pts };
+}
+
+/* ---------- surfaces → parts ---------- */
+function surfMesh(s, uvU, uvV, shade) {
+  return buildSurface(s.point, Q.body, Q.bodyV, (u, v) => [u * uvU, v * uvV], shade);
+}
+function slvMesh(s) {
+  return buildSurface(s.point, Q.slv, Q.slvV, (u, v) => [u * 0.55, v * s.len], null);
+}
+function slvBand(s, v0, v1, k, shade) {
+  const fn = (u, t) => {
+    const v = lerp(v0, v1, t);
+    const p = s.at(v);
+    const th = TAU * u;
+    return [s.side * (p.x + Math.cos(th) * p.r * k), p.y, p.z + Math.sin(th) * p.rz * k];
+  };
+  return buildSurface(fn, 14, 6, (u, v) => [u * 0.3, v * 0.05], shade ? () => shade : null);
+}
+
+/* ribbon that follows the body surface */
+function ribbon(surf, path, w0, w1, lift, shade) {
+  const h = surf.h;
+  const P = [], N = [];
+  for (let i = 0; i < path.length; i++) {
+    const u = path[i][0], v = path[i][1] / h;
+    P.push(surf.point(u, v));
+    N.push(surf.normal(u, v));
+  }
+  const n = P.length - 1;
+  function sample(b) {
+    const s = clamp(b, 0, 1) * n;
+    const i = Math.min(n - 1, Math.floor(s)), f = s - i;
+    return {
+      p: [lerp(P[i][0], P[i + 1][0], f), lerp(P[i][1], P[i + 1][1], f), lerp(P[i][2], P[i + 1][2], f)],
+      n: norm([lerp(N[i][0], N[i + 1][0], f), lerp(N[i][1], N[i + 1][1], f), lerp(N[i][2], N[i + 1][2], f)])
+    };
+  }
+  function fn(a, b) {
+    const A = sample(b), B = sample(Math.min(1, b + 0.012)), C = sample(Math.max(0, b - 0.012));
+    const tg = norm(sub(B.p, C.p));
+    const across = norm(cross(A.n, tg));
+    const w = lerp(w0, w1, b);
+    const dome = Math.sin(PI * clamp(a, 0, 1)) * 0.0055;
+    const off = lift + dome;
+    return [
+      A.p[0] + across[0] * (a - 0.5) * w + A.n[0] * off,
+      A.p[1] + across[1] * (a - 0.5) * w + A.n[1] * off,
+      A.p[2] + across[2] * (a - 0.5) * w + A.n[2] * off
+    ];
+  }
+  return buildSurface(fn, 6, Q.rib, (u, v) => [u * 0.25, v * 0.7], shade ? () => shade : null);
+}
+
+/* panel between two body-space curves — lapels, flaps */
+function panelOnBody(surf, inner, outer, lift, shade) {
+  const n = inner.length - 1;
+  function at(arr, t) {
+    const s = clamp(t, 0, 1) * n;
+    const i = Math.min(n - 1, Math.floor(s)), f = s - i;
+    return [lerp(arr[i][0], arr[i + 1][0], f), lerp(arr[i][1], arr[i + 1][1], f)];
+  }
+  function fn(a, b) {
+    const A = at(inner, b), B = at(outer, b);
+    const u = lerp(A[0], B[0], a), y = lerp(A[1], B[1], a) / surf.h;
+    const p = surf.point(u, y), nn = surf.normal(u, y);
+    // rolled edge: merges into the body on the inner side, bevels at the fold
+    const roll = Math.min(1, a * 3.2) * (1 - 0.52 * Math.pow(Math.max(0, (a - 0.76) / 0.24), 1.5));
+    const off = lift * roll;
+    return [p[0] + nn[0] * off, p[1] + nn[1] * off, p[2] + nn[2] * off];
+  }
+  return buildSurface(fn, 8, 30, (u, v) => [u * 0.25, v * 0.55], shade ? () => shade : null);
+}
+
+/* band around the body (belt / rib hem) */
+function bodyBand(surf, y0, y1, grow, nSeg) {
+  const h = surf.h;
+  const fn = (u, t) => {
+    const y = lerp(y0, y1, t);
+    const p = surf.point(u, y / h);
+    const nn = surf.normal(u, y / h);
+    return [p[0] + nn[0] * grow, p[1] + nn[1] * grow, p[2] + nn[2] * grow];
+  };
+  return buildSurface(fn, nSeg || Q.body, 6, (u, v) => [u * 1.6, v * 0.1], null);
+}
+
+/* collar band around the neck */
+function collarBand(rx0, rz0, rx1, rz1, y0, height, cz, u0, u1, np, shade) {
+  const fn = (u, v) => {
+    const uu = lerp(u0, u1, u);
+    const th = PI * 0.5 + TAU * uu;
+    const c = Math.cos(th), s = Math.sin(th);
+    const ax = Math.sign(c) * Math.pow(Math.abs(c), 2 / np);
+    const az = Math.sign(s) * Math.pow(Math.abs(s), 2 / np);
+    return [lerp(rx0, rx1, v) * ax, y0 + v * height, cz + lerp(rz0, rz1, v) * az];
+  };
+  return buildSurface(fn, Q.body, 8, (u, v) => [u * 1.1, v * height], shade ? () => shade : null);
+}
+
+/* flat disc / button */
+function discMesh(r, dome) {
+  const fn = (u, v) => {
+    const th = TAU * u, rr = r * Math.max(0.001, v);
+    return [Math.cos(th) * rr, dome * (1 - v * v), Math.sin(th) * rr];
+  };
+  return buildSurface(fn, Q.disc, 4, (u, v) => [u * 0.1, v * 0.05], null);
+}
+
+function bakeMesh(mesh, m) {
+  const p = mesh.pos, n = mesh.nrm, t = mesh.tan;
+  const rp = new Float32Array(p.length), rn = new Float32Array(n.length), rt = new Float32Array(t.length);
+  const apply = (arr, out) => {
+    for (let i = 0; i < arr.length; i += 3) {
+      const x = arr[i], y = arr[i + 1], z = arr[i + 2];
+      out[i] = m[0] * x + m[4] * y + m[8] * z + m[12];
+      out[i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+      out[i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+    }
+  };
+  apply(p, rp); apply(n, rn); apply(t, rt);
+  return { pos: rp, nrm: rn, tan: rt, uv: mesh.uv, shade: mesh.shade, idx: mesh.idx };
+}
+
+function mergeMesh(list) {
+  let vc = 0, ic = 0;
+  for (const m of list) { vc += m.pos.length / 3; ic += m.idx.length; }
+  const pos = new Float32Array(vc * 3), nrm = new Float32Array(vc * 3), tan = new Float32Array(vc * 3);
+  const uv = new Float32Array(vc * 2), shd = new Float32Array(vc), idx = new Uint16Array(ic);
+  let vo = 0, io = 0;
+  for (const m of list) {
+    pos.set(m.pos, vo * 3); nrm.set(m.nrm, vo * 3); tan.set(m.tan, vo * 3);
+    uv.set(m.uv, vo * 2); shd.set(m.shade, vo);
+    for (let i = 0; i < m.idx.length; i++) idx[io + i] = m.idx[i] + vo;
+    vo += m.pos.length / 3; io += m.idx.length;
+  }
+  return { pos, nrm, tan, uv, shade: shd, idx };
+}
+
+/* place a small mesh on the body surface, facing outward */
+function placeOnBody(mesh, surf, u, y, lift, extraRot) {
+  const p = surf.point(u, y / surf.h);
+  const n = surf.normal(u, y / surf.h);
+  let r = cross([0, 0, 1], n);
+  if (Math.hypot(r[0], r[1], r[2]) < 0.02) r = cross([1, 0, 0], n);
+  r = norm(r);
+  const f = norm(cross(r, n));
+  const m = m4model(m4(), {
+    tx: p[0] + n[0] * lift, ty: p[1] + n[1] * lift, tz: p[2] + n[2] * lift,
+    ry: extraRot || 0
+  });
+  // rotate +Y onto the normal
+  m[0] = r[0]; m[1] = r[1]; m[2] = r[2];
+  m[4] = n[0]; m[5] = n[1]; m[6] = n[2];
+  m[8] = f[0]; m[9] = f[1]; m[10] = f[2];
+  return bakeMesh(mesh, m);
+}
+
+/* shawl collar: top edge on a neck ring, bottom edge lying on the body */
+function shawlCollar(surf, yTopF, yTopB, yBotF, yBotB, rxT, rzT) {
+  const fn = (a, b) => {
+    const s = Math.sin(PI * b);
+    const u = 0.030 + 0.940 * b;
+    const th = PI * 0.5 + TAU * u;
+    const c = Math.cos(th), sn = Math.sin(th);
+    const ax = Math.sign(c) * Math.pow(Math.abs(c), 2 / 2.3);
+    const az = Math.sign(sn) * Math.pow(Math.abs(sn), 2 / 2.3);
+    const yt = lerp(yTopF, yTopB, s);
+    const yb = lerp(yBotF, yBotB, s);
+    const top = [rxT * ax, yt, rzT * az];
+    const bot = surf.point(u, yb / surf.h);
+    const k = a * a * (3 - 2 * a);
+    return [lerp(top[0], bot[0], k), lerp(top[1], bot[1], k), lerp(top[2], bot[2], k)];
+  };
+  return buildSurface(fn, Q.body, 26, (u, v) => [u * 0.9, v * 0.4], null);
+}
+
+/* ---------- hanger ---------- */
+function hangerMesh(h) {
+  const railY = h + 0.075, R = 0.026;
+  const hook = [[0, railY - 0.092, 0], [0, railY - 0.064, 0.006], [0, railY - 0.036, 0.015], [0, railY - 0.014, 0.022]];
+  for (let i = 0; i <= 10; i++) {
+    const a = (-8 + 196 * i / 10) * PI / 180;
+    hook.push([0, railY + R * Math.sin(a), R * Math.cos(a)]);
+  }
+  hook.push([0, railY - 0.03, -R - 0.004]);
+  const yb = railY - 0.185;
+  const bar = [
+    [0, railY - 0.092, 0], [0.07, railY - 0.124, 0.002], [0.168, railY - 0.168, 0.002],
+    [0.192, yb + 0.012, 0.002], [0.192, yb, 0.002], [-0.192, yb, 0.002],
+    [-0.192, yb + 0.012, 0.002], [-0.168, railY - 0.168, 0.002], [-0.07, railY - 0.124, 0.002],
+    [0, railY - 0.092, 0]
+  ];
+  return mergeMesh([tubeMesh(hook, 0.0042, 7, 0.2), tubeMesh(bar, 0.0046, 7, 0.5)]);
+}
+
+/* ============================================================
+   GARMENT SPECS
+   ============================================================ */
+const GARMENTS = [
+  {
+    id: 'coat', name: '오버사이즈 울 코트', en: 'OVERSIZED WOOL COAT', price: 1280000,
+    tags: ['100% VIRGIN WOOL', 'OVERSIZED', 'BACK VENT'],
+    h: 1.10, style: 'coat',
+    fabric: { pattern: 0, rough: 0.86, spec: 0.10, sheen: 0.55, bump: 0.0009, amb: 0.29 },
+    colors: [
+      { en: 'OBSIDIAN', ko: '옵시디언 블랙', hex: '#1b1b1e' },
+      { en: 'WARM CAMEL', ko: '웜 카멜', hex: '#a8825a' },
+      { en: 'SLATE', ko: '슬레이트 차콜', hex: '#3d4046' }
+    ],
+    knots: [
+      { v: 0.00, rx: 0.332, rz: 0.186, n: 2.6 },
+      { v: 0.14, rx: 0.326, rz: 0.182, n: 2.6 },
+      { v: 0.38, rx: 0.318, rz: 0.176, n: 2.7 },
+      { v: 0.56, rx: 0.314, rz: 0.172, n: 2.8 },
+      { v: 0.74, rx: 0.318, rz: 0.176, n: 2.9 },
+      { v: 0.86, rx: 0.322, rz: 0.170, n: 3.1 },
+      { v: 0.93, rx: 0.312, rz: 0.160, n: 3.2 },
+      { v: 0.975, rx: 0.215, rz: 0.140, n: 2.6 },
+      { v: 1.00, rx: 0.150, rz: 0.120, n: 2.2 }
+    ],
+    sleeve: [
+      { v: 0.00, x: 0.185, y: 1.015, r: 0.050, rz: 0.050 },
+      { v: 0.08, x: 0.232, y: 1.040, r: 0.082, rz: 0.078 },
+      { v: 0.18, x: 0.268, y: 0.950, r: 0.100, rz: 0.094 },
+      { v: 0.38, x: 0.296, y: 0.790, r: 0.096, rz: 0.092 },
+      { v: 0.60, x: 0.316, y: 0.600, r: 0.090, rz: 0.088 },
+      { v: 0.80, x: 0.328, y: 0.420, r: 0.084, rz: 0.082 },
+      { v: 0.93, x: 0.332, y: 0.305, r: 0.080, rz: 0.078 },
+      { v: 1.00, x: 0.332, y: 0.268, r: 0.078, rz: 0.076 }
+    ],
+    callouts: [
+      { u: 0.045, y: 1.03, side: 'right', t: '오버사이즈 라펠', s: 'WIDE NOTCH LAPEL' },
+      { u: 0.00, y: 0.60, side: 'left', t: '100% 버진 울', s: '840G TWILL' },
+      { u: 0.50, y: 0.14, side: 'right', t: '백 센터 벤트', s: '32CM VENT' },
+      { u: 0.28, y: 0.88, side: 'right', t: '드롭 숄더', s: 'SIGNATURE SHOULDER' }
+    ]
+  },
+  {
+    id: 'leather', name: '크롭 레더 재킷', en: 'CROPPED LEATHER JACKET', price: 1650000,
+    tags: ['LAMBSKIN', 'CROPPED', 'ASYMMETRIC ZIP'],
+    h: 0.58, style: 'biker',
+    fabric: { pattern: 1, rough: 0.46, spec: 0.24, sheen: 0.22, bump: 0.0014, amb: 0.22 },
+    colors: [
+      { en: 'ONYX', ko: '오닉스', hex: '#17171a' },
+      { en: 'ESPRESSO', ko: '에스프레소', hex: '#4a352a' },
+      { en: 'BONE', ko: '본', hex: '#cec3b3' }
+    ],
+    knots: [
+      { v: 0.00, rx: 0.262, rz: 0.152, n: 2.7 },
+      { v: 0.30, rx: 0.258, rz: 0.150, n: 2.8 },
+      { v: 0.55, rx: 0.262, rz: 0.154, n: 3.0 },
+      { v: 0.78, rx: 0.268, rz: 0.152, n: 3.1 },
+      { v: 0.88, rx: 0.256, rz: 0.146, n: 3.2 },
+      { v: 0.95, rx: 0.200, rz: 0.132, n: 2.6 },
+      { v: 1.00, rx: 0.140, rz: 0.112, n: 2.2 }
+    ],
+    sleeve: [
+      { v: 0.00, x: 0.130, y: 0.580, r: 0.020, rz: 0.020 },
+      { v: 0.08, x: 0.205, y: 0.552, r: 0.075, rz: 0.072 },
+      { v: 0.20, x: 0.250, y: 0.490, r: 0.092, rz: 0.086 },
+      { v: 0.50, x: 0.285, y: 0.360, r: 0.086, rz: 0.082 },
+      { v: 0.80, x: 0.300, y: 0.222, r: 0.078, rz: 0.076 },
+      { v: 1.00, x: 0.300, y: 0.150, r: 0.072, rz: 0.070 }
+    ],
+    callouts: [
+      { u: 0.08, y: 0.44, side: 'right', t: '비대칭 집업', s: 'ASYMMETRIC ZIP' },
+      { u: 0.24, y: 0.30, side: 'left', t: '집 포켓', s: 'ZIP POCKET' },
+      { u: 0.50, y: 0.36, side: 'right', t: '액션 백', s: 'BI-SWING BACK' },
+      { u: 0.18, y: 0.04, side: 'left', t: '리브 웨이스트', s: 'RIB WAISTBAND' }
+    ]
+  },
+  {
+    id: 'blazer', name: '스트럭처드 블레이저', en: 'STRUCTURED BLAZER', price: 890000,
+    tags: ['WOOL · MOHAIR', 'STRUCTURED', 'HALF LINED'],
+    h: 0.74, style: 'blazer',
+    fabric: { pattern: 0, rough: 0.82, spec: 0.13, sheen: 0.42, bump: 0.0007, amb: 0.29 },
+    colors: [
+      { en: 'SLATE', ko: '슬레이트 차콜', hex: '#414750' },
+      { en: 'MIDNIGHT', ko: '미드나잇 네이비', hex: '#26313f' },
+      { en: 'CAMEL', ko: '카멜', hex: '#a3835b' }
+    ],
+    knots: [
+      { v: 0.00, rx: 0.272, rz: 0.152, n: 2.8 },
+      { v: 0.22, rx: 0.256, rz: 0.146, n: 2.9 },
+      { v: 0.46, rx: 0.242, rz: 0.140, n: 3.0 },
+      { v: 0.70, rx: 0.268, rz: 0.152, n: 3.0 },
+      { v: 0.86, rx: 0.276, rz: 0.150, n: 3.2 },
+      { v: 0.93, rx: 0.252, rz: 0.140, n: 3.2 },
+      { v: 0.975, rx: 0.196, rz: 0.128, n: 2.6 },
+      { v: 1.00, rx: 0.138, rz: 0.112, n: 2.2 }
+    ],
+    sleeve: [
+      { v: 0.00, x: 0.135, y: 0.740, r: 0.020, rz: 0.020 },
+      { v: 0.08, x: 0.205, y: 0.705, r: 0.075, rz: 0.072 },
+      { v: 0.18, x: 0.245, y: 0.630, r: 0.088, rz: 0.084 },
+      { v: 0.40, x: 0.279, y: 0.470, r: 0.082, rz: 0.080 },
+      { v: 0.70, x: 0.298, y: 0.280, r: 0.074, rz: 0.072 },
+      { v: 1.00, x: 0.303, y: 0.120, r: 0.066, rz: 0.064 }
+    ],
+    callouts: [
+      { u: 0.035, y: 0.66, side: 'right', t: '노치 라펠', s: 'NOTCH LAPEL' },
+      { u: 0.26, y: 0.62, side: 'left', t: '울·모헤어', s: 'WOOL MOHAIR' },
+      { u: 0.50, y: 0.10, side: 'right', t: '백 벤트', s: 'CENTER VENT' },
+      { u: 0.20, y: 0.16, side: 'left', t: '플랩 포켓', s: 'FLAP POCKET' }
+    ]
+  },
+  {
+    id: 'cardigan', name: '헤비 니트 가디건', en: 'HEAVY KNIT CARDIGAN', price: 620000,
+    tags: ['CASHMERE BLEND', '7GG CHUNKY', 'SHAWL COLLAR'],
+    h: 0.80, style: 'cardigan',
+    fabric: { pattern: 2, rough: 0.96, spec: 0.045, sheen: 0.68, bump: 0.0024, amb: 0.30 },
+    colors: [
+      { en: 'OATMEAL', ko: '오트밀', hex: '#cbbca4' },
+      { en: 'CHARCOAL', ko: '차콜', hex: '#3e4144' },
+      { en: 'OLIVE', ko: '딥 올리브', hex: '#4c5343' }
+    ],
+    knots: [
+      { v: 0.00, rx: 0.282, rz: 0.166, n: 2.5 },
+      { v: 0.25, rx: 0.278, rz: 0.164, n: 2.5 },
+      { v: 0.50, rx: 0.274, rz: 0.162, n: 2.6 },
+      { v: 0.74, rx: 0.282, rz: 0.166, n: 2.7 },
+      { v: 0.86, rx: 0.278, rz: 0.162, n: 2.9 },
+      { v: 0.94, rx: 0.232, rz: 0.146, n: 2.6 },
+      { v: 1.00, rx: 0.160, rz: 0.126, n: 2.2 }
+    ],
+    sleeve: [
+      { v: 0.00, x: 0.140, y: 0.800, r: 0.030, rz: 0.030 },
+      { v: 0.08, x: 0.225, y: 0.765, r: 0.088, rz: 0.086 },
+      { v: 0.20, x: 0.268, y: 0.680, r: 0.108, rz: 0.104 },
+      { v: 0.50, x: 0.296, y: 0.460, r: 0.100, rz: 0.098 },
+      { v: 0.80, x: 0.306, y: 0.260, r: 0.092, rz: 0.090 },
+      { v: 1.00, x: 0.306, y: 0.185, r: 0.086, rz: 0.084 }
+    ],
+    callouts: [
+      { u: 0.04, y: 0.70, side: 'left', t: '셔울 칼라', s: 'SHAWL COLLAR' },
+      { u: 0.30, y: 0.42, side: 'right', t: '7GG 헤비 니트', s: 'CHUNKY KNIT' },
+      { u: 0.18, y: 0.05, side: 'left', t: '리브 밴드', s: 'RIBBED HEM' },
+      { u: 0.50, y: 0.62, side: 'right', t: '캐시미어 블렌드', s: 'CASHMERE BLEND' }
+    ]
+  },
+  {
+    id: 'parka', name: '테크니컬 파카', en: 'TECHNICAL PARKA', price: 1120000,
+    tags: ['3L RECYCLED NYLON', 'WATERPROOF', 'TAPED SEAMS'],
+    h: 0.90, style: 'parka',
+    fabric: { pattern: 3, rough: 0.54, spec: 0.26, sheen: 0.22, bump: 0.0011, amb: 0.26 },
+    colors: [
+      { en: 'GRAPHITE', ko: '그래파이트', hex: '#33373a' },
+      { en: 'DUNE', ko: '듄', hex: '#b3a189' },
+      { en: 'BLACK', ko: '블랙', hex: '#151517' }
+    ],
+    knots: [
+      { v: 0.00, rx: 0.300, rz: 0.190, n: 2.9 },
+      { v: 0.30, rx: 0.296, rz: 0.188, n: 2.9 },
+      { v: 0.60, rx: 0.300, rz: 0.190, n: 3.0 },
+      { v: 0.80, rx: 0.310, rz: 0.186, n: 3.1 },
+      { v: 0.90, rx: 0.300, rz: 0.178, n: 3.2 },
+      { v: 0.97, rx: 0.235, rz: 0.156, n: 2.7 },
+      { v: 1.00, rx: 0.165, rz: 0.138, n: 2.3 }
+    ],
+    sleeve: [
+      { v: 0.00, x: 0.150, y: 0.895, r: 0.030, rz: 0.030 },
+      { v: 0.07, x: 0.235, y: 0.860, r: 0.092, rz: 0.090 },
+      { v: 0.18, x: 0.282, y: 0.780, r: 0.112, rz: 0.108 },
+      { v: 0.45, x: 0.306, y: 0.580, r: 0.104, rz: 0.100 },
+      { v: 0.75, x: 0.316, y: 0.360, r: 0.096, rz: 0.094 },
+      { v: 1.00, x: 0.316, y: 0.262, r: 0.090, rz: 0.088 }
+    ],
+    callouts: [
+      { u: 0.00, y: 0.72, side: 'right', t: '스톰 플랩', s: 'STORM FLAP ZIP' },
+      { u: 0.09, y: 0.95, side: 'left', t: '펀넬 칼라', s: 'FUNNEL COLLAR' },
+      { u: 0.50, y: 0.58, side: 'right', t: '테이프드 심', s: 'TAPED SEAMS' },
+      { u: 0.20, y: 0.22, side: 'left', t: '유틸리티 포켓', s: 'CARGO POCKET' }
+    ]
+  }
+];
+
+/* ============================================================
+   BUILD
+   ============================================================ */
+function buildGarment(spec) {
+  const h = spec.h;
+  const surf = bodySurface(spec.knots, h);
+  const parts = [];
+  const M = (role, extra) => Object.assign({
+    kind: 'fabric', role,
+    pattern: spec.fabric.pattern, rough: spec.fabric.rough, spec: spec.fabric.spec,
+    sheen: spec.fabric.sheen, bump: spec.fabric.bump, amb: spec.fabric.amb
+  }, extra || {});
+  const add = (mesh, mat) => parts.push({ mesh, mat });
+
+  /* torso */
+  const circ = 1.7;
+  add(buildSurface(surf.point, Q.body, Q.bodyV, (u, v) => [u * circ, v * h], (u, v) => {
+    // hem occlusion + armhole crease so the sleeve reads as a separate arm
+    const base = 0.86 + 0.14 * smoothstep(clamp(v * 3.2, 0, 1));
+    const d1 = Math.exp(-Math.pow((u - 0.245) / 0.05, 2)) * Math.exp(-Math.pow((v - 0.875) / 0.05, 2));
+    const d2 = Math.exp(-Math.pow((u - 0.755) / 0.05, 2)) * Math.exp(-Math.pow((v - 0.875) / 0.05, 2));
+    return base * (1 - 0.22 * Math.max(d1, d2));
+  }), M('main'));
+
+  /* neck cap (dark interior) */
+  add(buildSurface((u, v) => {
+    const th = TAU * u;
+    const k = spec.knots[spec.knots.length - 1];
+    return [k.rx * 0.96 * v * Math.cos(th), h - 0.018 - 0.05 * (1 - v * v), (k.cz || 0) + k.rz * 0.96 * v * Math.sin(th)];
+  }, 24, 3, (u, v) => [u, v], () => 0.55), M('lining', { rough: 0.95, spec: 0.02 }));
+
+  /* neck form (fills the collar so it reads as a mannequin, not a hole) */
+  const nk = spec.knots[spec.knots.length - 1];
+  add(buildSurface((u, v) => {
+    const th = TAU * u;
+    return [nk.rx * 0.84 * Math.cos(th), h - 0.062 + v * 0.078, (nk.cz || 0) + nk.rz * 0.84 * Math.sin(th)];
+  }, 18, 2, (u, v) => [u, v * 0.2], () => 0.42), M('lining', { rough: 0.96, spec: 0.02 }));
+  add(buildSurface((u, v) => {
+    const th = TAU * u, r = 0.84 * (1 - 0.96 * v);
+    return [nk.rx * r * Math.cos(th), h + 0.014 + 0.028 * (1 - v * v), (nk.cz || 0) + nk.rz * r * Math.sin(th)];
+  }, 18, 3, (u, v) => [u, v * 0.2], () => 0.5), M('lining', { rough: 0.96, spec: 0.02 }));
+
+  /* hem fold — gives the bottom edge real thickness */
+  add(buildSurface((u, v) => {
+    const p0 = surf.point(u, 0);
+    const r = 1 - 0.055 * v;
+    return [p0[0] * r, v * 0.026, p0[2] * r];
+  }, Q.body, 3, (u, v) => [u * 1.7, v * 0.05], () => 0.42), M('seam', { pattern: 4 }));
+
+  /* sleeves + cuffs */
+  const slvPts = spec.sleeve.map(p => Object.assign({}, p));
+  slvPts[0].x = slvPts[1].x * 0.62; slvPts[0].y = slvPts[1].y + 0.012;
+  slvPts[0].r *= 0.45; slvPts[0].rz *= 0.45;
+  const sL = sleeveSurface(slvPts, 1);
+  const sR = sleeveSurface(slvPts, -1);
+  add(slvMesh(sL), M('main'));
+  add(slvMesh(sR), M('main'));
+  add(slvBand(sL, 0.955, 1.0, 0.86, 0.4), M('lining', { rough: 0.95, spec: 0.03 }));
+  add(slvBand(sR, 0.955, 1.0, 0.86, 0.4), M('lining', { rough: 0.95, spec: 0.03 }));
+
+  const V = y => y / h;
+  const pathX = pts => pts.map(pt => [uForX(surf, pt[1], pt[0]), pt[1]]);
+  const panelX = (inner, outer, lift, m) => add(panelOnBody(surf, pathX(inner), pathX(outer), lift), m);
+  const ribbonX = (pts, w0, w1, lift, shade, m) => add(ribbon(surf, pathX(pts), w0, w1, lift, shade), m);
+
+  if (spec.style === 'coat') {
+    /* stand collar */
+    add(collarBand(0.150, 0.120, 0.162, 0.134, h - 0.02, 0.085, 0, 0.0, 1.0, 2.35), M('main'));
+    add(collarBand(0.136, 0.108, 0.146, 0.121, h - 0.022, 0.082, 0, 0.0, 1.0, 2.35, 0.5), M('lining'));
+    /* lapels (metres from centre) — widen from the neck down to the top button */
+    panelX([[-0.010, 1.052], [-0.012, 0.960], [-0.014, 0.880], [-0.016, 0.800]],
+      [[-0.042, 1.044], [-0.085, 0.955], [-0.112, 0.878], [-0.125, 0.800]], 0.010, M('main'));
+    panelX([[0.010, 1.052], [0.012, 0.960], [0.014, 0.880], [0.016, 0.800]],
+      [[0.042, 1.044], [0.085, 0.955], [0.112, 0.878], [0.125, 0.800]], 0.010, M('main'));
+    /* front edge below the lapel */
+    ribbonX([[-0.016, 0.800], [-0.014, 0.500], [-0.012, 0.060]], 0.012, 0.012, 0.004, 0.86, M('main'));
+    /* double-breasted buttons */
+    const btn = discMesh(0.012, 0.0024);
+    const list = [];
+    [0.76, 0.64, 0.52, 0.40].forEach(y => {
+      list.push(placeOnBody(btn, surf, uForX(surf, y, -0.075), y, 0.005));
+      list.push(placeOnBody(btn, surf, uForX(surf, y, 0.075), y, 0.005));
+    });
+    add(mergeMesh(list), M('metalBtn', { kind: 'fabric', pattern: 4, rough: 0.3, spec: 0.5, sheen: 0.2 }));
+    /* welt pockets */
+    ribbonX([[-0.225, 0.260], [-0.155, 0.255], [-0.085, 0.260]], 0.042, 0.042, 0.004, 1, M('main'));
+    ribbonX([[0.225, 0.260], [0.155, 0.255], [0.085, 0.260]], 0.042, 0.042, 0.004, 1, M('main'));
+    ribbonX([[-0.225, 0.283], [-0.155, 0.278], [-0.085, 0.283]], 0.003, 0.003, 0.007, 0.4, M('seam', { pattern: 4 }));
+    ribbonX([[0.225, 0.283], [0.155, 0.278], [0.085, 0.283]], 0.003, 0.003, 0.007, 0.4, M('seam', { pattern: 4 }));
+    /* back vent */
+    add(ribbon(surf, [[0.5, 0.0], [0.5, 0.12], [0.5, 0.26]], 0.008, 0.006, 0.003, 0.5), M('seam', { pattern: 4 }));
+  }
+
+  if (spec.style === 'biker') {
+    add(collarBand(0.140, 0.112, 0.152, 0.126, h - 0.018, 0.042, 0, 0.0, 1.0, 2.35), M('main'));
+    /* asymmetric zip */
+    ribbonX([[-0.115, 0.535], [-0.075, 0.420], [-0.035, 0.260], [-0.012, 0.100]], 0.014, 0.014, 0.006, null, M('zip'));
+    /* chest zip pockets */
+    ribbonX([[-0.150, 0.360], [-0.195, 0.330]], 0.016, 0.016, 0.008, null, M('zip'));
+    ribbonX([[0.150, 0.360], [0.195, 0.330]], 0.016, 0.016, 0.008, null, M('zip'));
+    /* rib waistband */
+    add(bodyBand(surf, 0.0, 0.055, 0.016), M('main', { pattern: 2 }));
+    /* back yoke seam */
+    add(ribbon(surf, [[0.30, 0.40], [0.5, 0.415], [0.70, 0.40]], 0.008, 0.008, 0.003, 0.6), M('seam', { pattern: 4 }));
+    /* snaps */
+    const sb = discMesh(0.011, 0.005);
+    add(mergeMesh([
+      placeOnBody(sb, surf, uForX(surf, 0.552, 0.095), 0.552, 0.017),
+      placeOnBody(sb, surf, uForX(surf, 0.552, -0.095), 0.552, 0.017)
+    ]), M('metal', { kind: 'metal', rough: 0.3 }));
+  }
+
+  if (spec.style === 'blazer') {
+    add(collarBand(0.138, 0.112, 0.150, 0.124, h - 0.016, 0.07, 0, 0.0, 1.0, 2.35), M('main'));
+    panelX([[-0.008, 0.730], [-0.010, 0.650], [-0.012, 0.560], [-0.014, 0.480]],
+      [[-0.040, 0.724], [-0.070, 0.648], [-0.090, 0.560], [-0.098, 0.480]], 0.012, M('main'));
+    panelX([[0.008, 0.730], [0.010, 0.650], [0.012, 0.560], [0.014, 0.480]],
+      [[0.040, 0.724], [0.070, 0.648], [0.090, 0.560], [0.098, 0.480]], 0.012, M('main'));
+    /* front edge + single button */
+    ribbonX([[-0.014, 0.480], [-0.010, 0.280], [-0.008, 0.020]], 0.013, 0.013, 0.004, 0.88, M('main'));
+    add(placeOnBody(discMesh(0.014, 0.005), surf, uForX(surf, 0.440, 0.016), 0.440, 0.008),
+      M('metalBtn', { kind: 'fabric', pattern: 4, rough: 0.3, spec: 0.5 }));
+    /* flap pockets */
+    ribbonX([[-0.235, 0.180], [-0.165, 0.175], [-0.095, 0.180]], 0.052, 0.052, 0.007, 1, M('main'));
+    ribbonX([[0.235, 0.180], [0.165, 0.175], [0.095, 0.180]], 0.052, 0.052, 0.007, 1, M('main'));
+    /* breast welt */
+    ribbonX([[0.070, 0.500], [0.115, 0.495], [0.160, 0.500]], 0.018, 0.018, 0.003, 1, M('seam', { pattern: 4 }));
+    /* back vent */
+    add(ribbon(surf, [[0.5, 0.0], [0.5, 0.08], [0.5, 0.17]], 0.008, 0.006, 0.003, 0.5), M('seam', { pattern: 4 }));
+  }
+
+  if (spec.style === 'cardigan') {
+    /* shawl collar: neck band above the shoulder line + wide V bands down the chest */
+    add(collarBand(0.166, 0.132, 0.176, 0.140, 0.792, 0.072, 0, 0.02, 0.98, 2.3), M('main', { pattern: 2 }));
+    ribbonX([[-0.165, 0.788], [-0.120, 0.700], [-0.075, 0.610], [-0.030, 0.520]], 0.080, 0.060, 0.016, null, M('main', { pattern: 2 }));
+    ribbonX([[0.165, 0.788], [0.120, 0.700], [0.075, 0.610], [0.030, 0.520]], 0.080, 0.060, 0.016, null, M('main', { pattern: 2 }));
+    /* front opening */
+    ribbonX([[0, 0.060], [0, 0.350], [0, 0.520]], 0.005, 0.005, 0.002, 0.55, M('seam', { pattern: 4 }));
+    /* buttons */
+    const cb = discMesh(0.016, 0.0025);
+    add(mergeMesh([0.52, 0.42, 0.32, 0.22, 0.12].map(y =>
+      placeOnBody(cb, surf, uForX(surf, y, 0.032), y, 0.008))),
+      M('wood', { kind: 'fabric', pattern: 4, rough: 0.6, spec: 0.15 }));
+    /* rib hem + patch pockets */
+    add(bodyBand(surf, 0.0, 0.075, 0.010), M('main', { pattern: 2 }));
+    panelX([[-0.220, 0.115], [-0.220, 0.200]], [[-0.090, 0.115], [-0.090, 0.200]], 0.008, M('main', { pattern: 2 }));
+    panelX([[0.220, 0.115], [0.220, 0.200]], [[0.090, 0.115], [0.090, 0.200]], 0.008, M('main', { pattern: 2 }));
+  }
+
+  if (spec.style === 'parka') {
+    /* funnel collar */
+    add(collarBand(0.156, 0.132, 0.148, 0.124, h - 0.028, 0.072, 0, 0.0, 1.0, 2.4), M('main'));
+    add(collarBand(0.144, 0.120, 0.138, 0.114, h - 0.024, 0.066, 0, 0.0, 1.0, 2.4, 0.5), M('lining'));
+    /* centre zip + storm flap */
+    ribbonX([[0, 0.030], [0, 0.450], [0, 0.880]], 0.012, 0.012, 0.010, null, M('zip'));
+    panelX([[0.012, 0.030], [0.012, 0.450], [0.012, 0.870]],
+      [[0.072, 0.030], [0.072, 0.450], [0.072, 0.870]], 0.006, M('main', { pattern: 3 }));
+    /* utility pockets + flaps */
+    panelX([[-0.215, 0.145], [-0.215, 0.300]], [[-0.075, 0.145], [-0.075, 0.300]], 0.007, M('main'));
+    panelX([[0.215, 0.145], [0.215, 0.300]], [[0.075, 0.145], [0.075, 0.300]], 0.007, M('main'));
+    panelX([[-0.222, 0.300], [-0.222, 0.338]], [[-0.068, 0.300], [-0.068, 0.338]], 0.012, M('main'));
+    panelX([[0.222, 0.300], [0.222, 0.338]], [[0.068, 0.300], [0.068, 0.338]], 0.012, M('main'));
+    /* hem drawcord + cuff bands */
+    add(bodyBand(surf, 0.042, 0.058, 0.007), M('seam', { pattern: 3 }));
+    add(slvBand(sL, 0.94, 1.0, 0.94, 1), M('dark', { pattern: 3 }));
+    add(slvBand(sR, 0.94, 1.0, 0.94, 1), M('dark', { pattern: 3 }));
+  }
+
+  return { parts, surf, spec, h };
+}
+
+const BUILT = GARMENTS.map(g => {
+  const b = buildGarment(g);
+  b.hanger = hangerMesh(g.h);
+  return b;
+});
+/* ============================================================
+   04 · app — 행거 씬 / 탈착 / 360° 뷰어 / 입력 분리
+   ============================================================ */
+
+const stageEl = document.getElementById('stage');
+const hitEl = document.getElementById('hit');
+const cvs = R ? R.canvas : document.getElementById('gl');
+const gl = R ? R.gl : null;
+
+const RAIL_Y = 1.175;
+const SPACING = 0.72;
+const FOV = 34 * PI / 180;
+const N = GARMENTS.length;
+
+const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isFine = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+const S = {
+  mode: 'rail',
+  focus: 0,
+  railShift: 0,
+  railTarget: 0,
+  railV: 0,
+  dragging: false,
+  viewT: 0,
+  viewTarget: 0,
+  yaw: 0,
+  pitch: 0,
+  yawV: 0,
+  pitchV: 0,
+  zoom: 1,
+  zoomTarget: 1,
+  colorIdx: GARMENTS.map(() => 0),
+  auto: !prefersReduced,
+  idle: 0,
+  hoverIdx: -1,
+  ready: false,
+  inView: true
+};
+
+const sway = GARMENTS.map((g, i) => ({ a: 0, v: 0, ph: i * 1.7 }));
+const proj = m4(), view = m4(), camPos = [0, 1, 3];
+const model = m4(), hangerModel = m4();
+const tmpV = m4();
+
+/* ---------- colour roles ---------- */
+function colorsFor(spec, ci) {
+  const base = rgb(spec.colors[ci % spec.colors.length].hex);
+  return {
+    main: base,
+    lining: mixc(base, [0.09, 0.075, 0.065], 0.58),
+    dark: [0.030, 0.028, 0.026],
+    metal: [0.80, 0.79, 0.76],
+    metalBtn: [0.11, 0.10, 0.095],
+    zip: [0.16, 0.155, 0.15],
+    seam: mixc(base, [0.015, 0.013, 0.012], 0.55),
+    wood: [0.15, 0.12, 0.095]
+  };
+}
+
+function railX(i) { return (i - (N - 1) / 2) * SPACING; }
+
+/* ---------- geometry helpers for layout ---------- */
+function railTy(h) { return RAIL_Y - 0.075 - h; }
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+let W = 1, H = 1, dpr = 1;
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = cvs.clientWidth || stageEl.clientWidth;
+  H = cvs.clientHeight || stageEl.clientHeight;
+  if (W < 2 || H < 2) { W = stageEl.clientWidth || 1; H = stageEl.clientHeight || 1; }
+  const bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+  if (cvs.width !== bw || cvs.height !== bh) {
+    if (R) R.begin(bw, bh);
+  }
+}
+
+function cameraAndProject() {
+  const asp = W / Math.max(1, H);
+  const mob = asp < 0.9;
+  const e = easeInOut(S.viewT);
+  const spec = GARMENTS[S.focus];
+  const Hr = mob ? 2.52 : 1.86;
+  const Hv = Math.max(spec.h * (mob ? 1.46 : 1.42), mob ? 1.06 / asp : 0);
+  const visH = lerp(Hr, Hv, e) / (1 + (S.zoom - 1) * e);
+  const tyR = mob ? 0.50 : 0.63;
+  const tyV = spec.h * 0.52;
+  const ty = lerp(tyR, tyV, e);
+  const dist = (visH / 2) / Math.tan(FOV / 2);
+  camPos[0] = 0;
+  camPos[1] = ty + lerp(0.10, 0.015, e);
+  camPos[2] = dist;
+  m4persp(proj, FOV, asp, 0.04, 14);
+  m4lookAt(view, camPos, [0, ty, 0], [0, 1, 0]);
+  camVisCache = visH; camYCache = ty;
+  return { visH, ty, dist, mob, e };
+}
+
+function drawGarment(idx, t, cam) {
+  const g = BUILT[idx];
+  const spec = g.spec;
+  const e = cam.e;
+  const isFocus = idx === S.focus;
+  const railY = railTy(spec.h);
+  const rx = railX(idx) + S.railShift;
+  let tx, ty, py, rz, ry = 0, rX = 0, op = 1, spot = 1, fog = 0, detail = 1;
+
+  if (S.viewT > 0.0001 && isFocus) {
+    tx = lerp(rx, 0, e);
+    ty = lerp(railY, cam.ty - spec.h / 2, e);
+    py = lerp(spec.h + 0.075, spec.h / 2, e);
+    rz = lerp(sway[idx].a, 0, e);
+    ry = S.yaw * easeOut(S.viewT);
+    rX = S.pitch * easeOut(S.viewT);
+  } else {
+    tx = rx;
+    ty = railY - (isFocus ? 0 : 0.10 * e);
+    py = spec.h + 0.075;
+    rz = sway[idx].a;
+    op = isFocus ? 1 : clamp(1 - e * 1.6, 0, 1);
+    spot = isFocus ? 1 : lerp(0.78, 0.28, e) * (1 - Math.min(1, Math.abs(rx) / 2.6) * 0.5);
+    fog = isFocus ? 0 : Math.min(0.45, Math.abs(rx) * 0.09);
+    detail = 1;
+    if (!isFocus && e > 0.02) op *= 0.9;
+  }
+  if (!isFocus && S.viewT > 0.001) { op *= (1 - e); }
+
+  m4model(model, { tx, ty, tz: 0, py, rz, ry, rx: rX, s: 1 });
+
+  const cols = colorsFor(spec, S.colorIdx[idx]);
+
+  if (R && op > 0.004) {
+    gl.depthMask(op >= 0.999);
+    for (let p = 0; p < g.parts.length; p++) {
+      const part = g.parts[p];
+      const mat = part.mat;
+      const c = cols[mat.role] || cols.main;
+      R.draw({
+        mesh: part.mesh, model,
+        mat: {
+          kind: mat.kind, color: c, pattern: mat.pattern, rough: mat.rough,
+          spec: mat.spec, sheen: mat.sheen, bump: mat.bump, amb: mat.amb
+        },
+        opacity: op, spot, fog, detail
+      }, proj, view, camPos);
+    }
+    gl.depthMask(true);
+  }
+
+  /* hanger */
+  if (S.viewT < 0.995) {
+    let hx = railX(idx) + S.railShift, hrz = sway[idx].a, hop = 1;
+    if (isFocus) { hop = 1 - S.viewT; }
+    else { hop = 1 - clamp(S.viewT * 1.4, 0, 1); }
+    if (hop > 0.004) {
+      m4model(hangerModel, { tx: hx, ty: railTy(spec.h), py: spec.h + 0.075, rz: hrz });
+      gl.depthMask(hop >= 0.999);
+      R.draw({
+        mesh: g.hanger, model: hangerModel,
+        mat: { kind: 'metal', color: [0.55, 0.545, 0.53], rough: 0.35 },
+        opacity: hop, spot: isFocus ? 1 : 0.7, fog: 0
+      }, proj, view, camPos);
+      gl.depthMask(true);
+    }
+  }
+  return { tx, ty, py, rz, ry, rX };
+}
+
+let railMesh = null;
+function ensureRail() {
+  if (railMesh) return railMesh;
+  railMesh = tubeMesh([[-2.6, RAIL_Y, 0], [2.6, RAIL_Y, 0]], 0.016, MOBILE ? 12 : 18, 5);
+  return railMesh;
+}
+
+function drawRail(op, cam) {
+  const mesh = ensureRail();
+  m4model(tmpV, { tx: 0, ty: 0 });
+  R.draw({
+    mesh, model: tmpV,
+    mat: { kind: 'metal', color: [0.62, 0.61, 0.585], rough: 0.3 },
+    opacity: op, spot: 0.85, fog: 0
+  }, proj, view, camPos);
+}
+
+/* ============================================================
+   LOOP
+   ============================================================ */
+let last = 0, t0 = 0, frameCount = 0;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!last) last = now;
+  let dt = (now - last) / 1000;
+  last = now;
+  if (!t0) t0 = now;
+  const t = (now - t0) / 1000;
+  const rawDt = dt;
+  dt = Math.min(dt, 1 / 20);
+
+  if (!S.ready) return;
+
+  /* --- rail positioning --- */
+  if (!S.dragging) {
+    const k = 74, c = 13.2;
+    S.railV += ((S.railTarget - S.railShift) * k - S.railV * c) * dt;
+    S.railShift += S.railV * dt;
+    if (Math.abs(S.railTarget - S.railShift) < 0.0006 && Math.abs(S.railV) < 0.002) {
+      S.railShift = S.railTarget; S.railV = 0;
+    }
+  }
+
+  /* --- view transition --- */
+  const vt = S.viewTarget;
+  if (Math.abs(S.viewT - vt) > 0.0006) {
+    const step = Math.min(rawDt, 0.3) / 0.82;
+    S.viewT += clamp(vt - S.viewT, -step, step);
+    S.viewT = clamp(S.viewT, 0, 1);
+  } else S.viewT = vt;
+
+  /* --- sway physics --- */
+  const dragLean = clamp(-S.railV * 0.30, -0.16, 0.16);
+  for (let i = 0; i < N; i++) {
+    const s = sway[i];
+    const idleA = prefersReduced ? 0 : Math.sin(t * 0.72 + s.ph) * 0.0075 + Math.sin(t * 1.31 + s.ph * 2) * 0.0022;
+    let target = idleA + dragLean;
+    if (i === S.hoverIdx && S.mode === 'rail' && isFine) target += clamp((pointer.x / W - 0.5) * 0.05, -0.03, 0.03);
+    s.v += ((target - s.a) * 92 - s.v * 9.4) * dt;
+    s.a += s.v * dt;
+  }
+
+  /* --- viewer inertia --- */
+  if (S.mode === 'viewer') {
+    if (!S.dragging) {
+      S.yaw += S.yawV * dt;
+      S.pitch = clamp(S.pitch + S.pitchV * dt, -0.30, 0.30);
+      S.yawV *= Math.pow(0.0016, dt);
+      S.pitchV *= Math.pow(0.0016, dt);
+      S.idle += dt;
+      if (S.auto && S.idle > 2.2) S.yaw += dt * 0.26;
+      S.pitch += (0 - S.pitch) * Math.min(1, dt * 0.9) * (S.idle > 4 ? 1 : 0);
+    } else { S.idle = 0; }
+  }
+  S.zoom += (S.zoomTarget - S.zoom) * Math.min(1, dt * 9);
+
+  /* --- render --- */
+  if (!R) return;
+  resize();
+  const cam = cameraAndProject();
+  R.begin(Math.round(W * dpr), Math.round(H * dpr));
+
+  const order = [];
+  for (let i = 0; i < N; i++) if (i !== S.focus) order.push(i);
+  order.push(S.focus);
+
+  if (S.viewT < 0.995) drawRail(1 - S.viewT * 1.25, cam);
+  for (const i of order) drawGarment(i, t, cam);
+
+  /* --- UI --- */
+  if (S.mode === 'viewer') {
+    updateViewerUI();
+  }
+  frameCount++;
+  if (frameCount === 2) hideLoader();
+}
+
+/* ============================================================
+   UI
+   ============================================================ */
+const el = id => document.getElementById(id);
+const railUI = el('railUI'), viewerUI = el('viewerUI');
+const gName = el('gName'), gEn = el('gEn'), gTags = el('gTags'), gPrice = el('gPrice');
+const idxNow = el('idxNow'), idxAll = el('idxAll'), hint = el('hint');
+const swatchesEl = el('swatches'), calloutsEl = el('callouts');
+const angleNum = el('angleNum'), dialSvg = el('dialSvg');
+const hoverTag = el('hoverTag');
+
+idxAll.textContent = String(N).padStart(2, '0');
+
+function fmt(n) { return '₩' + n.toLocaleString('en-US'); }
+
+let infoTimer = null;
+function updateInfo(i, instant) {
+  const s = GARMENTS[i];
+  const paint = () => {
+    gName.textContent = s.name;
+    gEn.textContent = s.en;
+    gPrice.textContent = fmt(s.price);
+    idxNow.textContent = String(i + 1).padStart(2, '0');
+    gTags.innerHTML = s.tags.map(t => `<li>${t}</li>`).join('');
+    gName.style.opacity = 1;
+    gName.style.transform = 'none';
+  };
+  if (instant) { paint(); return; }
+  clearTimeout(infoTimer);
+  gName.style.opacity = 0;
+  gName.style.transform = 'translateY(6px)';
+  infoTimer = setTimeout(paint, 140);
+}
+
+function setFocus(i, instant) {
+  i = clamp(i, 0, N - 1);
+  if (i === S.focus && !instant) return;
+  S.focus = i;
+  S.railTarget = -railX(i);
+  updateInfo(i, instant);
+  if (S.mode === 'viewer') { buildSwatches(i); buildCallouts(i); }
+}
+
+function openViewer(i) {
+  if (i === undefined) i = S.focus;
+  if (S.mode === 'viewer') return;
+  setFocus(i, true);
+  S.mode = 'viewer';
+  S.viewTarget = 1;
+  S.idle = 0;
+  S.yaw = 0; S.yawV = 0; S.pitch = 0; S.zoom = 1; S.zoomTarget = 1;
+  document.body.classList.add('mode-viewer');
+  hoverTag.classList.remove('is-on');
+  S.hoverIdx = -1;
+  viewerUI.setAttribute('aria-hidden', 'false');
+  railUI.setAttribute('aria-hidden', 'true');
+  buildSwatches(i);
+  buildCallouts(i);
+  updateViewerText(i);
+  if (window.scrollY > 8) window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+}
+
+function closeViewer() {
+  if (S.mode !== 'viewer') return;
+  S.mode = 'rail';
+  S.viewTarget = 0;
+  document.body.classList.remove('mode-viewer');
+  viewerUI.setAttribute('aria-hidden', 'true');
+  railUI.setAttribute('aria-hidden', 'false');
+  S.railTarget = -railX(S.focus);
+  setCalloutOpacity(0);
+  window.setTimeout(() => { if (S.mode === 'rail') calloutsEl.innerHTML = ''; }, 700);
+}
+
+function updateViewerText(i) {
+  const s = GARMENTS[i];
+  el('vEn').textContent = s.en;
+  el('vName').textContent = s.name;
+  el('vPrice').textContent = fmt(s.price) + '  ·  ' + s.tags.join(' / ');
+}
+
+function buildSwatches(i) {
+  const s = GARMENTS[i];
+  swatchesEl.innerHTML = '';
+  s.colors.forEach((c, k) => {
+    const b = document.createElement('button');
+    b.className = 'sw' + (S.colorIdx[i] === k ? ' is-on' : '');
+    b.style.background = `radial-gradient(circle at 34% 28%, ${lighten(c.hex, 0.22)}, ${c.hex} 62%, ${darken(c.hex, 0.30)})`;
+    b.setAttribute('aria-label', c.ko);
+    b.title = c.ko;
+    b.addEventListener('click', () => {
+      S.colorIdx[i] = k;
+      [...swatchesEl.children].forEach((n, n2) => n.classList.toggle('is-on', n2 === k));
+      const nameEl = swatchesEl.querySelector('.sw__name');
+      if (nameEl) nameEl.textContent = s.colors[k].en;
+    });
+    swatchesEl.appendChild(b);
+  });
+  const nm = document.createElement('span');
+  nm.className = 'sw__name';
+  nm.textContent = s.colors[S.colorIdx[i]].en;
+  swatchesEl.appendChild(nm);
+}
+
+function lighten(hex, t) { const c = rgb(hex).map(v => clamp(v + (1 - v) * t, 0, 1)); return `rgb(${c.map(v => Math.round(v * 255)).join(',')})`; }
+function darken(hex, t) { const c = rgb(hex).map(v => clamp(v * (1 - t), 0, 1)); return `rgb(${c.map(v => Math.round(v * 255)).join(',')})`; }
+
+/* ---------- callouts ---------- */
+let calloutNodes = [], calloutDefs = [], calloutFlip = [];
+
+function buildCallouts(i) {
+  const s = GARMENTS[i];
+  calloutDefs = s.callouts;
+  calloutNodes = [];
+  calloutFlip = [];
+  calloutsEl.innerHTML = '';
+  s.callouts.forEach((c, k) => {
+    const node = document.createElement('div');
+    node.className = 'callout';
+    node.dataset.side = c.side;
+    node.style.setProperty('--len', '62px');
+    node.innerHTML = `<i class="callout__dot"></i><i class="callout__line"></i>
+      <span class="callout__box"><b>${c.t}</b><em>${c.s}</em></span>`;
+    calloutsEl.appendChild(node);
+    calloutNodes.push(node);
+    // box width → decide flip so labels never leave the viewport
+    const box = node.querySelector('.callout__box');
+    calloutFlip.push(box.offsetWidth || 120);
+  });
+  requestAnimationFrame(() => {
+    calloutNodes.forEach((n, k) => {
+      const box = n.querySelector('.callout__box');
+      calloutFlip[k] = box.offsetWidth || 120;
+    });
+  });
+}
+
+function setCalloutOpacity(v) {
+  calloutNodes.forEach(n => { n.style.opacity = v; });
+}
+
+const pTmp = [0, 0, 0];
+function updateViewerUI() {
+  /* angle */
+  const deg = ((S.yaw * 180 / PI) % 360 + 360) % 360;
+  angleNum.textContent = String(Math.round(deg) % 360);
+  const needle = dialSvg.querySelector('#needle');
+  if (needle) needle.setAttribute('transform', `rotate(${deg.toFixed(1)} 50 50)`);
+
+  if (!calloutNodes.length || S.viewT < 0.9) { if (S.viewT < 0.9) setCalloutOpacity(0); return; }
+
+  const g = BUILT[S.focus];
+  const h = g.h;
+  const m = model; // 현재 프레임의 포커스 모델 (frame()에서 마지막으로 그린 것)
+  const fade = clamp((S.viewT - 0.9) / 0.1, 0, 1);
+  for (let k = 0; k < calloutDefs.length; k++) {
+    const c = calloutDefs[k], node = calloutNodes[k];
+    const p = g.surf.point(c.u, clamp(c.y / h, 0, 1));
+    const nrm = g.surf.normal(c.u, clamp(c.y / h, 0, 1));
+    const wx = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
+    const wy = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+    const wz = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
+    const nx = m[0] * nrm[0] + m[4] * nrm[1] + m[8] * nrm[2];
+    const ny = m[1] * nrm[0] + m[5] * nrm[1] + m[9] * nrm[2];
+    const nz = m[2] * nrm[0] + m[6] * nrm[1] + m[10] * nrm[2];
+    let vx = camPos[0] - wx, vy = camPos[1] - wy, vz = camPos[2] - wz;
+    const vl = Math.hypot(vx, vy, vz) || 1;
+    const facing = (nx * vx + ny * vy + nz * vz) / vl;
+    const s = projectPoint(pTmp, p, m, view, proj, W, H);
+    if (!s) { node.style.opacity = 0; continue; }
+    const vis = clamp((facing - 0.08) * 5, 0, 1) * fade;
+    node.style.opacity = vis.toFixed(3);
+    const flip = s[0] + 76 + calloutFlip[k] > W - 14;
+    node.dataset.side = flip ? 'left' : 'right';
+    node.style.transform = `translate3d(${s[0].toFixed(1)}px,${s[1].toFixed(1)}px,0)`;
+  }
+}
+
+/* ---------- dial ---------- */
+(function buildDial() {
+  let s = '';
+  for (let i = 0; i <= 36; i++) {
+    const a = (-90 + i * 10) * PI / 180;
+    const major = i % 9 === 0;
+    const r0 = major ? 40 : 44.5, r1 = 48;
+    const x0 = 50 + Math.cos(a) * r0, y0 = 50 + Math.sin(a) * r0;
+    const x1 = 50 + Math.cos(a) * r1, y1 = 50 + Math.sin(a) * r1;
+    s += `<line x1="${x0.toFixed(2)}" y1="${y0.toFixed(2)}" x2="${x1.toFixed(2)}" y2="${y1.toFixed(2)}" stroke="rgba(239,233,223,${major ? 0.55 : 0.22})" stroke-width="${major ? 1.1 : 0.7}"/>`;
+  }
+  s += `<circle cx="50" cy="50" r="49" fill="none" stroke="rgba(239,233,223,.10)" stroke-width="0.8"/>`;
+  s += `<g id="needle"><line x1="50" y1="58" x2="50" y2="20" stroke="#cbb899" stroke-width="1.4"/><circle cx="50" cy="50" r="2.2" fill="#cbb899"/></g>`;
+  dialSvg.innerHTML = s;
+})();
+
+/* ---------- cards ---------- */
+(function buildCards() {
+  const wrap = el('cards');
+  GARMENTS.forEach((s, i) => {
+    const c = s.colors[0];
+    const card = document.createElement('button');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card__viz" style="background:radial-gradient(120% 90% at 50% 8%, ${lighten(c.hex, 0.30)}, #100e0d 72%)">
+        <i style="background:linear-gradient(158deg, ${lighten(c.hex, 0.20)}, ${c.hex} 44%, ${darken(c.hex, 0.42)})"></i>
+        <b></b>
+      </div>
+      <div class="card__body">
+        <span class="card__idx">${String(i + 1).padStart(2, '0')} — ${s.tags[0]}</span>
+        <span class="card__name">${s.name}</span>
+        <span class="card__en">${s.en}</span>
+        <span class="card__price">${fmt(s.price)}</span>
+        <span class="card__go">360°로 보기 <i>↗</i></span>
+      </div>`;
+    card.addEventListener('click', () => openViewer(i));
+    wrap.appendChild(card);
+  });
+})();
+
+/* ============================================================
+   INPUT — PC mouse vs mobile touch
+   ============================================================ */
+const pointer = { x: -1, y: -1, down: false, id: -1, type: 'mouse', startX: 0, startY: 0, lastX: 0, lastY: 0, downT: 0, moved: 0, shift0: 0, yaw0: 0, pitch0: 0 };
+const touches = new Map();
+let pinch0 = 0, zoom0 = 1;
+
+function localPt(e) {
+  const r = hitEl.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function pxToWorld(px, cam) {
+  return px * (cam.visH / H);
+}
+
+function hitGarment(x) {
+  let best = -1, bd = 1e9;
+  for (let i = 0; i < N; i++) {
+    const sx = (railX(i) + S.railShift);
+    const px = W / 2 + sx / (camVis()) * H;
+    const d = Math.abs(px - x);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return bd < (SPACING / camVis()) * H * 0.52 ? best : -1;
+}
+let camVisCache = 1.86;
+function camVis() { return camVisCache; }
+
+function onDown(e) {
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, localPt(e));
+    if (touches.size === 2) {
+      const pts = [...touches.values()];
+      pinch0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      zoom0 = S.zoomTarget;
+      pointer.down = false;
+      return;
+    }
+  }
+  if (pointer.down) return;
+  const p = localPt(e);
+  pointer.down = true;
+  pointer.id = e.pointerId;
+  pointer.type = e.pointerType || 'mouse';
+  pointer.startX = p.x; pointer.startY = p.y;
+  pointer.lastX = p.x; pointer.lastY = p.y;
+  pointer.downT = performance.now();
+  pointer.moved = 0;
+  pointer.x = p.x; pointer.y = p.y;
+  S.dragging = true;
+  S.idle = 0;
+  if (S.mode === 'rail') { pointer.shift0 = S.railShift; S.railV = 0; }
+  else { pointer.yaw0 = S.yaw; pointer.pitch0 = S.pitch; S.yawV = 0; S.pitchV = 0; }
+  hitEl.classList.add('is-drag');
+  try { hitEl.setPointerCapture(e.pointerId); } catch (err) { }
+}
+
+function onMove(e) {
+  const p = localPt(e);
+  const isTouch = e.pointerType === 'touch';
+
+  if (isTouch && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, p);
+    if (touches.size === 2) {
+      const pts = [...touches.values()];
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinch0 > 10) S.zoomTarget = clamp(zoom0 * (d / pinch0), 0.82, 1.75);
+      return;
+    }
+  }
+
+  if (!pointer.down) {
+    pointer.x = p.x; pointer.y = p.y;
+    if (!isTouch && isFine && S.mode === 'rail') {
+      /* hover: find garment under cursor */
+      const idx = hitGarment(p.x);
+      S.hoverIdx = idx;
+      if (idx >= 0) {
+        const s = GARMENTS[idx];
+        hoverTag.textContent = `${String(idx + 1).padStart(2, '0')} — ${s.en}`;
+        hoverTag.classList.add('is-on');
+        const px = W / 2 + (railX(idx) + S.railShift) / camVis() * H;
+        const py = projectTop(idx);
+        hoverTag.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0) translate(-50%,-100%)`;
+      } else {
+        hoverTag.classList.remove('is-on');
+      }
+    }
+    return;
+  }
+
+  const dx = p.x - pointer.lastX, dy = p.y - pointer.lastY;
+  pointer.lastX = p.x; pointer.lastY = p.y;
+  pointer.x = p.x; pointer.y = p.y;
+  pointer.moved = Math.max(pointer.moved, Math.hypot(p.x - pointer.startX, p.y - pointer.startY));
+
+  if (S.mode === 'rail') {
+    const w = pxToWorld(p.x - pointer.startX, { visH: camVis() });
+    S.railShift = pointer.shift0 - w * 0.85;
+    const lim = SPACING * (N - 1) / 2 + SPACING * 0.6;
+    S.railShift = clamp(S.railShift, -lim, lim);
+    S.railV = -dx * 0.06;
+  } else {
+    const k = pointer.type === 'touch' ? 0.0105 : 0.0086;
+    S.yaw = pointer.yaw0 + (p.x - pointer.startX) * k;
+    S.pitch = clamp(pointer.pitch0 - (p.y - pointer.startY) * 0.0032, -0.30, 0.30);
+    S.yawV = dx * k * 6;
+    S.pitchV = -dy * 0.0009;
+    S.idle = 0;
+  }
+}
+
+function projectTop(idx) {
+  const s = GARMENTS[idx];
+  const ty = railTy(s.h) + s.h + 0.02;
+  const px = W / 2 + (railX(idx) + S.railShift) / camVis() * H;
+  const py = (1 - ((ty - camY()) / camVis() + 0.5)) * H;
+  return py;
+}
+let camYCache = 0.63;
+function camY() { return camYCache; }
+
+function onUp(e) {
+  if (e.pointerType === 'touch') touches.delete(e.pointerId);
+  if (!pointer.down || e.pointerId !== pointer.id) return;
+  pointer.down = false;
+  S.dragging = false;
+  hitEl.classList.remove('is-drag');
+  const dt = performance.now() - pointer.downT;
+  const tap = pointer.moved < 9 && dt < 420;
+
+  if (S.mode === 'rail') {
+    if (tap) {
+      const idx = hitGarment(pointer.x);
+      if (idx >= 0) {
+        if (idx === S.focus) openViewer(idx);
+        else { setFocus(idx); S.railTarget = -railX(idx); }
+      }
+    } else {
+      const i = clamp(Math.round(-S.railShift / SPACING + (N - 1) / 2), 0, N - 1);
+      setFocus(i);
+    }
+    if (Math.abs(S.railV) < 0.25) S.railV = 0;
+  } else {
+    if (tap) { /* tap to pause / resume auto */ }
+  }
+}
+
+hitEl.addEventListener('pointerdown', onDown);
+window.addEventListener('pointermove', onMove, { passive: true });
+window.addEventListener('pointerup', onUp);
+window.addEventListener('pointercancel', onUp);
+hitEl.addEventListener('lostpointercapture', onUp);
+
+/* block page scroll inside the interactive layer on touch devices */
+hitEl.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+hitEl.addEventListener('gesturestart', e => e.preventDefault());
+
+/* wheel: rail = page scroll (untouched) · viewer = zoom / shift = fine rotation */
+stageEl.addEventListener('wheel', e => {
+  if (S.mode !== 'viewer') return;
+  e.preventDefault();
+  if (e.shiftKey) {
+    S.yaw += e.deltaY * 0.0016;
+  } else {
+    S.zoomTarget = clamp(S.zoomTarget * (1 - e.deltaY * 0.0011), 0.82, 1.75);
+  }
+  S.idle = 0;
+}, { passive: false });
+
+/* keyboard */
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeViewer(); return; }
+  if (S.mode === 'rail') {
+    if (e.key === 'ArrowRight') { setFocus(S.focus + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { setFocus(S.focus - 1); e.preventDefault(); }
+    if (e.key === 'Enter' || e.key === ' ') { openViewer(); e.preventDefault(); }
+  } else {
+    if (e.key === 'ArrowRight') { S.yaw += 0.26; S.idle = 0; S.auto = false; syncAuto(); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { S.yaw -= 0.26; S.idle = 0; S.auto = false; syncAuto(); e.preventDefault(); }
+    if (e.key === '+' || e.key === '=') S.zoomTarget = clamp(S.zoomTarget + 0.12, 0.82, 1.75);
+    if (e.key === '-') S.zoomTarget = clamp(S.zoomTarget - 0.12, 0.82, 1.75);
+  }
+});
+
+/* buttons */
+el('pickBtn').addEventListener('click', () => openViewer());
+el('closeBtn').addEventListener('click', e => { e.stopPropagation(); closeViewer(); });
+el('hangBtn').addEventListener('click', e => { e.stopPropagation(); closeViewer(); });
+el('zoomIn').addEventListener('click', () => { S.zoomTarget = clamp(S.zoomTarget + 0.12, 0.82, 1.75); });
+el('zoomOut').addEventListener('click', () => { S.zoomTarget = clamp(S.zoomTarget - 0.12, 0.82, 1.75); });
+el('autoBtn').addEventListener('click', () => { S.auto = !S.auto; syncAuto(); S.idle = 3; });
+function syncAuto() {
+  const b = el('autoBtn');
+  b.classList.toggle('is-on', S.auto);
+  b.setAttribute('aria-pressed', String(S.auto));
+}
+
+/* ---------- loader ---------- */
+let loaderDone = false;
+function hideLoader() {
+  if (loaderDone) return;
+  loaderDone = true;
+  const l = el('loader');
+  l.classList.add('is-done');
+  setTimeout(() => { l.style.display = 'none'; }, 1000);
+}
+el('loaderBar').style.transform = 'scaleX(.35)';
+
+/* ---------- boot ---------- */
+function boot() {
+  resize();
+  /* camera cache for pointer maths */
+  const c = cameraAndProject();
+  camVisCache = c.visH; camYCache = c.ty;
+  S.railShift = -railX(0);
+  S.railTarget = -railX(0);
+  S.ready = true;
+  updateInfo(0, true);
+  el('loaderBar').style.transform = 'scaleX(1)';
+  requestAnimationFrame(frame);
+}
+if (R) {
+  boot();
+} else {
+  hideLoader();
+  el('hint').textContent = '이 브라우저에서는 WebGL을 사용할 수 없습니다.';
+}
+
+/* resize → refresh cached projection constants */
+window.addEventListener('resize', () => {
+  resize();
+  const c = cameraAndProject();
+  camVisCache = c.visH; camYCache = c.ty;
+});
+window.addEventListener('orientationchange', () => setTimeout(() => {
+  resize();
+  const c = cameraAndProject();
+  camVisCache = c.visH; camYCache = c.ty;
+}, 250));
+
+/* pause when the stage is off screen */
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(entries => {
+    S.inView = entries[0].isIntersecting;
+  }, { threshold: 0.05 }).observe(stageEl);
+}
+
+/* ---------- context loss (mobile GPU reset / backgrounding) ---------- */
+if (cvs) {
+  cvs.addEventListener('webglcontextlost', e => { e.preventDefault(); });
+  cvs.addEventListener('webglcontextrestored', () => {
+    if (!R) return;
+    R.restore();
+    S.ready = true;
+  });
+}
+
+/* ---------- test / automation API ---------- */
+window.__AN = {
+  open(i, deg) {
+    openViewer(i === undefined ? S.focus : i);
+    if (deg !== undefined) { S.yaw = deg * PI / 180; S.auto = false; syncAuto(); }
+    S.viewT = 1; S.viewTarget = 1;
+    return true;
+  },
+  close() { closeViewer(); S.viewT = 0; S.viewTarget = 0; return true; },
+  focus(i) { setFocus(i, true); S.railShift = S.railTarget = -railX(i); return true; },
+  spin(deg) { S.yaw = deg * PI / 180; S.auto = false; syncAuto(); S.viewT = 1; return true; },
+  color(i) {
+    const g = S.focus;
+    S.colorIdx[g] = i % GARMENTS[g].colors.length;
+    buildSwatches(g);
+    return true;
+  },
+  state() {
+    return { mode: S.mode, focus: S.focus, viewT: S.viewT, yaw: S.yaw, angle: ((S.yaw * 180 / PI) % 360 + 360) % 360, zoom: S.zoom, railShift: S.railShift, scrollY: window.scrollY };
+  },
+  ready: () => S.ready
+};
+</script>
+</body>
+</html>
