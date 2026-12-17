@@ -1914,10 +1914,16 @@ function frame(now) {
 
   /* --- rail positioning --- */
   if (!S.dragging) {
-    const k = 74, c = 13.2;
-    S.railV += ((S.railTarget - S.railShift) * k - S.railV * c) * dt;
-    S.railShift += S.railV * dt;
-    if (Math.abs(S.railTarget - S.railShift) < 0.0006 && Math.abs(S.railV) < 0.002) {
+    /* sub-stepped spring so the snap feels the same at 60/120Hz and under frame drops */
+    const k = 150, c = 22;
+    let rem = dt;
+    while (rem > 1e-6) {
+      const h = Math.min(rem, 1 / 240);
+      S.railV += ((S.railTarget - S.railShift) * k - S.railV * c) * h;
+      S.railShift += S.railV * h;
+      rem -= h;
+    }
+    if (Math.abs(S.railTarget - S.railShift) < 0.0006 && Math.abs(S.railV) < 0.01) {
       S.railShift = S.railTarget; S.railV = 0;
     }
   }
@@ -2197,9 +2203,19 @@ function updateViewerUI() {
 /* ============================================================
    INPUT — PC mouse vs mobile touch
    ============================================================ */
-const pointer = { x: -1, y: -1, down: false, id: -1, type: 'mouse', startX: 0, startY: 0, lastX: 0, lastY: 0, downT: 0, moved: 0, shift0: 0, yaw0: 0, pitch0: 0 };
+const pointer = { x: -1, y: -1, down: false, id: -1, type: 'mouse', startX: 0, startY: 0, lastX: 0, lastY: 0, lastT: 0, vxPx: 0, vyPx: 0, downT: 0, moved: 0, shift0: 0, yaw0: 0, pitch0: 0 };
 const touches = new Map();
 let pinch0 = 0, zoom0 = 1;
+
+/* direct manipulation (touch / pen) vs mouse — rails and 360° use separate curves */
+function isDirectType(t) { return t === 'touch' || t === 'pen'; }
+/* world units per screen px at the current camera distance (rail mode) */
+function worldPerPx() { return camVis() / H; }
+/* pointer velocity (px/s), decayed for the time since the last move */
+function freshVel(v) {
+  const idleMs = Math.max(0, performance.now() - pointer.lastT);
+  return v * Math.exp(-idleMs / 90);
+}
 
 function localPt(e) {
   const r = hitEl.getBoundingClientRect();
@@ -2231,6 +2247,11 @@ function onDown(e) {
       pinch0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       zoom0 = S.zoomTarget;
       pointer.down = false;
+      pointer.vxPx = 0; pointer.vyPx = 0;
+      S.dragging = false;
+      S.railV = 0; S.yawV = 0; S.pitchV = 0;
+      hitEl.classList.remove('is-drag');
+      if (pointer.id >= 0) { try { hitEl.releasePointerCapture(pointer.id); } catch (err) { } }
       return;
     }
   }
@@ -2241,7 +2262,8 @@ function onDown(e) {
   pointer.type = e.pointerType || 'mouse';
   pointer.startX = p.x; pointer.startY = p.y;
   pointer.lastX = p.x; pointer.lastY = p.y;
-  pointer.downT = performance.now();
+  pointer.downT = pointer.lastT = performance.now();
+  pointer.vxPx = 0; pointer.vyPx = 0;
   pointer.moved = 0;
   pointer.x = p.x; pointer.y = p.y;
   S.dragging = true;
@@ -2287,22 +2309,34 @@ function onMove(e) {
   }
 
   const dx = p.x - pointer.lastX, dy = p.y - pointer.lastY;
+  const now = performance.now();
+  const dtm = Math.max(6, now - pointer.lastT) / 1000;
+  pointer.lastT = now;
   pointer.lastX = p.x; pointer.lastY = p.y;
   pointer.x = p.x; pointer.y = p.y;
   pointer.moved = Math.max(pointer.moved, Math.hypot(p.x - pointer.startX, p.y - pointer.startY));
 
+  const direct = isDirectType(pointer.type);
+  const aS = direct ? 0.5 : 0.45;
+  pointer.vxPx += (clamp(dx / dtm, -4000, 4000) - pointer.vxPx) * aS;
+  pointer.vyPx += (clamp(dy / dtm, -4000, 4000) - pointer.vyPx) * aS;
+
   if (S.mode === 'rail') {
+    /* grab-and-follow: finger / cursor drags the rail in the same direction it moves.
+       touch = exact 1:1 (content stays under the finger) · mouse = slightly damped for precision */
+    const gain = direct ? 1.0 : 0.94;
     const w = pxToWorld(p.x - pointer.startX, { visH: camVis() });
-    S.railShift = pointer.shift0 - w * 0.85;
     const lim = SPACING * (N - 1) / 2 + SPACING * 0.6;
-    S.railShift = clamp(S.railShift, -lim, lim);
-    S.railV = -dx * 0.06;
+    S.railShift = clamp(pointer.shift0 + w * gain, -lim, lim);
+    S.railV = clamp(pointer.vxPx * worldPerPx() * gain, -6.5, 6.5);
   } else {
-    const k = pointer.type === 'touch' ? 0.0105 : 0.0086;
+    /* grab-and-turn: dragging right moves the garment's front to the right (+yaw) */
+    const k = direct ? 0.0116 : 0.0090;
+    const kp = direct ? 0.0036 : 0.0030;
     S.yaw = pointer.yaw0 + (p.x - pointer.startX) * k;
-    S.pitch = clamp(pointer.pitch0 - (p.y - pointer.startY) * 0.0032, -0.30, 0.30);
-    S.yawV = dx * k * 6;
-    S.pitchV = -dy * 0.0009;
+    S.pitch = clamp(pointer.pitch0 + (p.y - pointer.startY) * kp, -0.30, 0.30);
+    S.yawV = clamp(pointer.vxPx * k * (direct ? 0.20 : 0.14), -4.5, 4.5);
+    S.pitchV = clamp(pointer.vyPx * kp * 0.12, -1.1, 1.1);
     S.idle = 0;
   }
 }
@@ -2328,13 +2362,18 @@ function onUp(e) {
 
   if (S.mode === 'rail') {
     if (tap) {
+      S.railV = 0;
       const idx = hitGarment(pointer.x);
       if (idx >= 0) {
         if (idx === S.focus) openViewer(idx);
         else { setFocus(idx); S.railTarget = -railX(idx); }
       }
     } else {
-      const i = clamp(Math.round(-S.railShift / SPACING + (N - 1) / 2), 0, N - 1);
+      /* momentum-projected snap: a flick carries to the next garment on touch more than on mouse */
+      const direct = isDirectType(pointer.type);
+      const flick = clamp(freshVel(pointer.vxPx) * worldPerPx() * (direct ? 0.18 : 0.11), -0.9 * SPACING, 0.9 * SPACING);
+      const i = clamp(Math.round(-(S.railShift + flick) / SPACING + (N - 1) / 2), 0, N - 1);
+      S.railV = clamp(S.railV, -3.0, 3.0);
       setFocus(i);
     }
     if (Math.abs(S.railV) < 0.25) S.railV = 0;
@@ -2353,16 +2392,35 @@ hitEl.addEventListener('lostpointercapture', onUp);
 hitEl.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 hitEl.addEventListener('gesturestart', e => e.preventDefault());
 
-/* wheel: rail = page scroll (untouched) · viewer = zoom / shift = fine rotation */
+/* wheel: rail = vertical scroll scrolls the page (untouched), horizontal / shift+wheel steps the rail
+          viewer = vertical wheel zooms, horizontal wheel or shift+wheel rotates yaw */
+let wheelRailAcc = 0, lastWheelStep = 0;
 stageEl.addEventListener('wheel', e => {
-  if (S.mode !== 'viewer') return;
-  e.preventDefault();
-  if (e.shiftKey) {
-    S.yaw += e.deltaY * 0.0016;
-  } else {
-    S.zoomTarget = clamp(S.zoomTarget * (1 - e.deltaY * 0.0011), 0.82, 1.75);
+  const unit = e.deltaMode === 1 ? 32 : (e.deltaMode === 2 ? 100 : 1);
+  if (S.mode === 'viewer') {
+    e.preventDefault();
+    const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (e.shiftKey || horiz) {
+      const d = (horiz && !e.shiftKey) ? e.deltaX : e.deltaY;
+      S.yaw += d * unit * 0.0019;
+      S.yawV = 0;
+    } else {
+      S.zoomTarget = clamp(S.zoomTarget * (1 - e.deltaY * unit * 0.0011), 0.82, 1.75);
+    }
+    S.idle = 0;
+    return;
   }
-  S.idle = 0;
+  const hx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+  if (!hx) return;
+  e.preventDefault();
+  wheelRailAcc += hx * unit;
+  const nowW = performance.now();
+  if (Math.abs(wheelRailAcc) > 48 && nowW - lastWheelStep > 240) {
+    const dir = wheelRailAcc > 0 ? 1 : -1;
+    wheelRailAcc = 0;
+    lastWheelStep = nowW;
+    setFocus(S.focus + dir);
+  }
 }, { passive: false });
 
 /* keyboard */
