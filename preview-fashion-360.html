@@ -2369,10 +2369,20 @@ function onUp(e) {
         else { setFocus(idx); S.railTarget = -railX(idx); }
       }
     } else {
-      /* momentum-projected snap: a flick carries to the next garment on touch more than on mouse */
+      /* momentum-projected snap: a flick carries to the next garment on touch more than on mouse.
+         touch also crosses a little earlier (33% of a pitch) because 1:1 tracking makes a whole
+         pitch a long reach on a phone — direction always follows the finger. */
       const direct = isDirectType(pointer.type);
       const flick = clamp(freshVel(pointer.vxPx) * worldPerPx() * (direct ? 0.18 : 0.11), -0.9 * SPACING, 0.9 * SPACING);
-      const i = clamp(Math.round(-(S.railShift + flick) / SPACING + (N - 1) / 2), 0, N - 1);
+      const proj = S.railShift + flick;
+      let i = clamp(Math.round(-proj / SPACING + (N - 1) / 2), 0, N - 1);
+      if (direct) {
+        const travel = proj - pointer.shift0;
+        const startI = clamp(Math.round(-pointer.shift0 / SPACING + (N - 1) / 2), 0, N - 1);
+        if (i === startI && Math.abs(travel) >= 0.33 * SPACING) {
+          i = clamp(startI + (travel > 0 ? -1 : 1), 0, N - 1);
+        }
+      }
       S.railV = clamp(S.railV, -3.0, 3.0);
       setFocus(i);
     }
