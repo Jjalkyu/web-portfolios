@@ -827,8 +827,9 @@ const R = (function () {
   const VS = `
 precision highp float;
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aTan; attribute vec2 aUV; attribute float aShade;
+attribute float aSide;                 /* 원통 단면 sinθ — 옆선 텍스처 크로스페이드용 */
 uniform mat4 uProj, uView, uModel; uniform mat3 uNM;
-varying vec3 vP; varying vec3 vN; varying vec3 vT; varying vec2 vUV; varying float vS;
+varying vec3 vP; varying vec3 vN; varying vec3 vT; varying vec2 vUV; varying float vS; varying float vSide;
 void main(){
   vec4 wp = uModel * vec4(aPos, 1.0);
   vP = wp.xyz;
@@ -836,6 +837,7 @@ void main(){
   vT = uNM * aTan;
   vUV = aUV;
   vS = aShade;
+  vSide = aSide;
   gl_Position = uProj * uView * wp;
 }`;
 
@@ -920,13 +922,22 @@ void main(){
   /* ---------- real-photo garment shader ---------- */
   const FS_PHOTO = `
 precision highp float;
-varying vec3 vP; varying vec3 vN; varying vec3 vT; varying vec2 vUV; varying float vS;
-uniform sampler2D uTex;
+varying vec3 vP; varying vec3 vN; varying vec3 vT; varying vec2 vUV; varying float vS; varying float vSide;
+uniform sampler2D uTex;                /* 앞면 사진 */
+uniform sampler2D uTexB;               /* 뒷면 사진 */
 uniform vec3 uColor; uniform vec3 uCam; uniform vec3 uKey;
 uniform float uLumRef, uTint, uRough, uSpec, uSheen, uAmb, uSpot, uOpacity, uShadeMul, uFog, uBack, uCut, uGamma;
+uniform float uBlend, uBackGain;
 
 void main(){
-  vec4 t = texture2D(uTex, vUV);
+  /* ---- 옆선 크로스페이드: |sin θ| 가 작은 구간(옆면)에서 앞·뒷면 사진을 겹쳐 섞는다 ----
+     한 원통이 한 바퀴 도는 표면이라 두 사진이 만나는 선 자체가 사라진다 */
+  vec4 tf = texture2D(uTex, vUV);
+  vec4 tb = texture2D(uTexB, vUV);
+  float wf = smoothstep(-uBlend, uBlend, vSide);          /* 앞면=1, 뒷면=0, 옆선=0.5 */
+  float nearSide = 1.0 - smoothstep(0.0, 0.85, -vSide);  /* 옆선=1, 등 한가운데=0 */
+  tb.rgb *= mix(1.0, uBackGain, nearSide);                /* 가장자리 밝기 차 보정 */
+  vec4 t = mix(tb, tf, wf);
   if (t.a < uCut) discard;
   vec3 albedo = t.rgb;
 
@@ -938,6 +949,7 @@ void main(){
   albedo = mix(albedo, clamp(tinted, 0.0, 1.0), uTint);
 
   vec3 N = normalize(vN);
+  if (!gl_FrontFacing) N = -N;            /* 닫힌 원통의 안쪽(목·밑단 너머)도 올바르게 조명 */
   vec3 T = vT - N * dot(vT, N);
   float tl = length(T);
   T = tl > 0.0001 ? T / tl : normalize(cross(N, vec3(0.0, 1.0, 0.0)));
@@ -955,7 +967,7 @@ void main(){
   vec3 o = albedo * lit;
   o += vec3(1.0, 0.975, 0.93) * sp * 1.35;
   o += fres * vec3(0.56, 0.51, 0.44) * uSheen * 0.65;
-  o *= mix(1.0, 0.90, uBack);
+  o *= mix(1.0, 0.90, smoothstep(uBlend, -uBlend, vSide));   /* 뒷면은 살짝 가라앉게 */
   o *= vS * uShadeMul * uSpot;               /* vS = 가장자리 음영(0.90~1.00) */
   o = vec3(1.0) - exp(-o * 1.18);
   o = mix(o, vec3(0.043, 0.039, 0.035), uFog);
@@ -999,7 +1011,7 @@ void main(){
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(p));
     const o = { p, a: {}, u: {} };
-    ['aPos', 'aNrm', 'aTan', 'aUV', 'aShade'].forEach(n => { o.a[n] = gl.getAttribLocation(p, n); });
+    ['aPos', 'aNrm', 'aTan', 'aUV', 'aShade', 'aSide'].forEach(n => { o.a[n] = gl.getAttribLocation(p, n); });
     ['uProj', 'uView', 'uModel', 'uNM', 'uColor', 'uCam', 'uKey', 'uPattern', 'uDetail', 'uBump',
       'uRough', 'uSpec', 'uSheen', 'uAmb', 'uSpot', 'uOpacity', 'uShadeMul', 'uFog'].forEach(n => { o.u[n] = gl.getUniformLocation(p, n); });
     return o;
@@ -1010,7 +1022,7 @@ void main(){
     P.fab = program(VS, FS_FABRIC);
     P.met = program(VS, FS_METAL);
     P.photo = program(VS, FS_PHOTO);
-    ['uTex', 'uLumRef', 'uTint', 'uBack', 'uCut', 'uGamma'].forEach(n => {
+    ['uTex', 'uLumRef', 'uTint', 'uBack', 'uCut', 'uGamma', 'uTexB', 'uBlend', 'uBackGain'].forEach(n => {
       P.photo.u[n] = gl.getUniformLocation(P.photo.p, n);
     });
   }
@@ -1085,6 +1097,7 @@ void main(){
     o.tan = mk(mesh.tan, 3);
     o.uv = mk(mesh.uv, 2);
     o.shade = mk(mesh.shade, 1);
+    if (mesh.side) o.side = mk(mesh.side, 1);
     o.ib = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.idx, gl.STATIC_DRAW);
@@ -1107,6 +1120,15 @@ void main(){
       gl.bindBuffer(gl.ARRAY_BUFFER, a.b);
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, a.size, gl.FLOAT, false, 0, 0);
+    }
+    /* 원통 단면 sinθ — 앞·뒤 사진 블렌드용 (메시에 없으면 끈다) */
+    const sl = pr.a.aSide;
+    if (sl >= 0) {
+      if (g.side) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, g.side.b);
+        gl.enableVertexAttribArray(sl);
+        gl.vertexAttribPointer(sl, 1, gl.FLOAT, false, 0, 0);
+      } else gl.disableVertexAttribArray(sl);
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ib);
   }
@@ -1145,10 +1167,13 @@ void main(){
 
   function drawPhoto(item, proj, view, cam) {
     const mat = item.mat, pr = P.photo, g = mesh(item.mesh);
-    const tex = texFor(item.mesh.tex);
+    const tex = texFor(item.mesh.tex), texB = texFor(item.mesh.texBack || item.mesh.tex);
     if (!tex) return;
     gl.useProgram(pr.p);
     bind(pr, g);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, texB);
+    gl.uniform1i(pr.u.uTexB, 1);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.uniform1i(pr.u.uTex, 0);
@@ -1163,6 +1188,8 @@ void main(){
     gl.uniform1f(pr.u.uTint, mat.tint === undefined ? 0 : mat.tint);
     gl.uniform1f(pr.u.uGamma, mat.gamma === undefined ? 0.82 : mat.gamma);
     gl.uniform1f(pr.u.uBack, item.mesh.back ? 1 : 0);
+    gl.uniform1f(pr.u.uBlend, item.mesh.blend === undefined ? 0.35 : item.mesh.blend);
+    gl.uniform1f(pr.u.uBackGain, item.mesh.backGain === undefined ? 1 : item.mesh.backGain);
     gl.uniform1f(pr.u.uCut, item.mesh.cut === undefined ? 0.42 : item.mesh.cut);
     gl.uniform1f(pr.u.uRough, mat.rough === undefined ? 0.78 : mat.rough);
     gl.uniform1f(pr.u.uSpot, item.spot === undefined ? 1 : item.spot);
@@ -1172,13 +1199,7 @@ void main(){
     gl.uniform1f(pr.u.uSheen, mat.sheen === undefined ? 0.4 : mat.sheen);
     gl.uniform1f(pr.u.uAmb, mat.amb === undefined ? 0.42 : mat.amb);
     gl.uniform1f(pr.u.uShadeMul, mat.shadeMul === undefined ? 1 : mat.shadeMul);
-    /* 뒷면은 깊이를 살짝 밀어 둔다 — 실루엣(±90°)에서 앞뒤 셸이 겹쳐 지글거리지 않도록 */
-    if (item.mesh.back) {
-      gl.enable(gl.POLYGON_OFFSET_FILL);
-      gl.polygonOffset(1.0, 2.0);
-    }
     gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
-    if (item.mesh.back) gl.disable(gl.POLYGON_OFFSET_FILL);
   }
 
   function begin(w, h) {
@@ -1572,8 +1593,9 @@ const GARMENTS = [
 
 /* ============================================================
    해상도 — 정점 수는 Uint16 인덱스 한계(65535) 안에서
+   한 바퀴 = nu 정점 (θ=0 과 θ=2π 는 같은 정점 → 이음매 정점 없음)
    ============================================================ */
-const Q = MOBILE ? { nu: 78, nv: 114, fieldH: 300 } : { nu: 142, nv: 202, fieldH: 420 };
+const Q = MOBILE ? { nu: 96, nv: 118, fieldH: 300 } : { nu: 168, nv: 210, fieldH: 420 };
 
 /* 사진 알파를 작은 격자로 읽는다 */
 function alphaField(img, fieldH) {
@@ -1587,155 +1609,6 @@ function alphaField(img, fieldH) {
   const a = new Float32Array(sw * sh);
   for (let i = 0; i < sw * sh; i++) a[i] = d[i * 4 + 3] / 255;
   return { w: sw, h: sh, a };
-}
-
-/* 알파 → 실루엣 안쪽까지의 거리(px). 경계 처리용 */
-function chamferInside(f) {
-  const { w, h, a } = f;
-  const INF = 1e9, S2 = Math.SQRT2;
-  const d = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) d[i] = a[i] > 0.5 ? INF : 0;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (d[i] === 0) continue;
-      let v = d[i];
-      if (x > 0) v = Math.min(v, d[i - 1] + 1);
-      if (y > 0) {
-        v = Math.min(v, d[i - w] + 1);
-        if (x > 0) v = Math.min(v, d[i - w - 1] + S2);
-        if (x < w - 1) v = Math.min(v, d[i - w + 1] + S2);
-      }
-      d[i] = v;
-    }
-  }
-  for (let y = h - 1; y >= 0; y--) {
-    for (let x = w - 1; x >= 0; x--) {
-      const i = y * w + x;
-      if (d[i] === 0) continue;
-      let v = d[i];
-      if (x < w - 1) v = Math.min(v, d[i + 1] + 1);
-      if (y < h - 1) {
-        v = Math.min(v, d[i + w] + 1);
-        if (x < w - 1) v = Math.min(v, d[i + w + 1] + S2);
-        if (x > 0) v = Math.min(v, d[i + w - 1] + S2);
-      }
-      d[i] = v;
-    }
-  }
-  for (let i = 0; i < w * h; i++) if (d[i] > 1e8) d[i] = 0;
-  return { w, h, d };
-}
-
-/* 세로 방향만 블러 — 소매가 끝나는 행에서 생기는 가로 능선을 지운다 */
-function blurFieldY(f, r) {
-  const { w, h } = f;
-  const src = f.d, dst = new Float32Array(w * h);
-  for (let x = 0; x < w; x++) {
-    let acc = 0;
-    for (let y = -r; y <= r; y++) acc += src[Math.min(h - 1, Math.max(0, y)) * w + x];
-    for (let y = 0; y < h; y++) {
-      dst[y * w + x] = acc / (2 * r + 1);
-      const add = src[Math.min(h - 1, y + r + 1) * w + x];
-      const sub = src[Math.max(0, y - r) * w + x];
-      acc += add - sub;
-    }
-  }
-  return { w, h, d: dst };
-}
-
-/* 격자 블러 (경계 고정) */
-function blurField(f, r) {
-  const { w, h } = f;
-  let src = f.d, dst = new Float32Array(w * h);
-  for (let pass = 0; pass < 2; pass++) {
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        let s = 0, n = 0;
-        for (let yy = Math.max(0, y - r); yy <= Math.min(h - 1, y + r); yy++) {
-          for (let xx = Math.max(0, x - r); xx <= Math.min(w - 1, x + r); xx++) { s += src[yy * w + xx]; n++; }
-        }
-        dst[y * w + x] = s / n;
-      }
-    }
-    src = dst; dst = new Float32Array(w * h);
-  }
-  return { w, h, d: src };
-}
-
-/* ============================================================
-   두께(깊이) 장 — 행별 실루엣 폭으로 단면 원통을 만든다
-   ============================================================ */
-function depthField(af, dist, wMeters) {
-  const { w, h, a } = af;
-  const d = new Float32Array(w * h);
-  /* 옷 전체 두께 ≈ 폭의 30% (코트 0.69m → 0.207m). 절반은 앞/뒤 셸이 나눠 갖는다 */
-  const D = 0.26 * wMeters;
-  let refW = 1;
-  const runs = [];
-  for (let y = 0; y < h; y++) {
-    let x = 0;
-    while (x < w) {
-      if (a[y * w + x] <= 0.42) { x++; continue; }
-      const x0 = x;
-      while (x < w && a[y * w + x] > 0.42) x++;
-      runs.push(y, x0, x - 1);
-      if (x - x0 > refW) refW = x - x0;
-    }
-  }
-  /* 구간 폭 → 두께. 아주 넓게 블러해 소매/몸판 경계에 단차가 생기지 않게 한다 */
-  const wf = new Float32Array(w * h);
-  for (let k = 0; k < runs.length; k += 3) {
-    const y = runs[k], x0 = runs[k + 1], x1 = runs[k + 2];
-    for (let i = x0; i <= x1; i++) wf[y * w + i] = (x1 - x0 + 1) / refW;
-  }
-  const wb = blurField(blurField({ w, h, d: wf }, Math.max(2, Math.round(h * 0.012))), Math.max(2, Math.round(h * 0.012)));
-  for (let k = 0; k < runs.length; k += 3) {
-    const y = runs[k], x0 = runs[k + 1], x1 = runs[k + 2];
-    const runW = x1 - x0 + 1;
-    for (let i = x0; i <= x1; i++) {
-      const t = (i - x0 + 0.5) / runW, s = 2 * t - 1;
-      /* 가운데가 평평하고 가장자리만 구르는 단면 —
-         앞판이 통째로 앞으로 나오지 않아 45°에서 사진이 휘지 않는다 */
-      const prof = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(s), 2.6)), 0.5);
-      d[y * w + i] = 0.5 * D * clamp(wb.d[y * w + i], 0.45, 1) * prof;
-    }
-  }
-  /* 소매 끝·밑단에서 생기는 가로 능선을 지운다 (세로로 넓게) */
-  let f = blurFieldY({ w, h, d }, Math.max(4, Math.round(h * 0.045)));
-  f = blurField(f, Math.max(1, Math.round(h / 130)));
-  /* 모든 경계(어깨·목·밑단·옆선)에서 0으로 수렴 → 앞뒤 셸이 만나 닫힌 볼륨 */
-  const ePx = Math.max(2.0, 0.020 / (wMeters / af.w));
-  for (let i = 0; i < w * h; i++) f.d[i] *= smoothstep(clamp(dist.d[i] / ePx, 0, 1));
-  return f;
-}
-
-function sampleField(f, u, iv) { /* u:0..1 좌→우, iv:0..1 위→아래 */
-  const arr = f.d || f.a;
-  const x = Math.min(f.w - 1, Math.max(0, u * (f.w - 1)));
-  const y = Math.min(f.h - 1, Math.max(0, iv * (f.h - 1)));
-  const x0 = Math.floor(x), y0 = Math.floor(y);
-  const x1 = Math.min(f.w - 1, x0 + 1), y1 = Math.min(f.h - 1, y0 + 1);
-  const fx = x - x0, fy = y - y0;
-  const v00 = arr[y0 * f.w + x0], v10 = arr[y0 * f.w + x1];
-  const v01 = arr[y1 * f.w + x0], v11 = arr[y1 * f.w + x1];
-  return lerp(lerp(v00, v10, fx), lerp(v01, v11, fx), fy);
-}
-
-/* 쌍삼차(Catmull-Rom) 샘플 — 양선형은 도함수가 끊겨 옆면 셰이딩에 띠가 생긴다 */
-function sampleFieldS(f, u, iv) {
-  const { w, h } = f, arr = f.d;
-  const x = Math.min(w - 1, Math.max(0, u * (w - 1)));
-  const y = Math.min(h - 1, Math.max(0, iv * (h - 1)));
-  const x0 = Math.floor(x), y0 = Math.floor(y);
-  const fx = x - x0, fy = y - y0;
-  const g = (xx, yy) => arr[Math.min(h - 1, Math.max(0, yy)) * w + Math.min(w - 1, Math.max(0, xx))];
-  const cr = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-  const col = [];
-  for (let j = -1; j <= 2; j++) {
-    col.push(cr(g(x0 - 1, y0 + j), g(x0, y0 + j), g(x0 + 1, y0 + j), g(x0 + 2, y0 + j), fx));
-  }
-  return cr(col[0], col[1], col[2], col[3], fy);
 }
 
 /* ============================================================
@@ -1778,84 +1651,189 @@ function spanField(af, erodePx) {
     }
     Ls[y] = sl / n; Rs[y] = sr / n;
   }
-  return { w, h, y0, y1, L: Ls, R: Rs, at(y) { const c = clamp(y, this.y0, this.y1); return [this.L[c], this.R[c]]; } };
+  return { w, h, y0, y1, L: Ls, R: Rs };
+}
+
+/* 행 방향 1D 스무딩 (누적합) — 소매 끝·몸판 경계에서 폭이 급변하는 단차를
+   완만한 테이퍼로 바꾼다. 격자 스팬이 계단처럼 꺾이면 옆면에 능선이 생긴다 */
+function smoothRows(src, y0, y1, win, passes) {
+  const n = src.length;
+  let cur = Float32Array.from(src);
+  for (let p = 0; p < passes; p++) {
+    const pre = new Float64Array(n + 1);
+    for (let y = 0; y < n; y++) pre[y + 1] = pre[y] + cur[y];
+    const next = new Float32Array(n);
+    for (let y = 0; y < n; y++) {
+      const a = Math.max(y0, y - win), b = Math.min(y1, y + win);
+      next[y] = (pre[b + 1] - pre[a]) / (b - a + 1);
+    }
+    cur = next;
+  }
+  return cur;
 }
 
 /* ============================================================
-   3D 볼륨 메시 (앞면 셸 + 뒷면 셸 = 한 벌의 닫힌 옷)
+   행 프로파일 — 행마다 단면의 중심 C · 반폭 A · 반두께 B
+   ============================================================ */
+function rowProfile(sp, wMeters) {
+  const rows = sp.h;
+  const C = new Float32Array(rows), A = new Float32Array(rows), B = new Float32Array(rows);
+  let refW = 1;
+  for (let y = sp.y0; y <= sp.y1; y++) {
+    const l = sp.L[y], r = sp.R[y];
+    C[y] = (l + r) * 0.5;
+    A[y] = Math.max(0.5, (r - l) * 0.5);
+    if (A[y] * 2 > refW) refW = A[y] * 2;
+  }
+  /* 옷 전체 두께 ≈ 폭의 26%. 좁은 행(소매 끝·밑단)은 비율대로 얇게 */
+  const D = 0.26 * wMeters;
+  for (let y = sp.y0; y <= sp.y1; y++) {
+    B[y] = 0.5 * D * clamp((A[y] * 2) / refW, 0.45, 1);
+  }
+  const span = Math.max(4, sp.y1 - sp.y0);
+  const winC = Math.max(2, Math.round(span * 0.018));
+  const winB = Math.max(3, Math.round(span * 0.032));
+  return {
+    rows, y0: sp.y0, y1: sp.y1,
+    C: smoothRows(C, sp.y0, sp.y1, winC, 2),
+    A: smoothRows(A, sp.y0, sp.y1, winC, 2),
+    B: smoothRows(B, sp.y0, sp.y1, winB, 3)
+  };
+}
+
+/* 가장자리 밝기 — 옆선에서 앞·뒤 사진이 만날 때 한쪽만 밝아 선이 보이지 않도록 */
+function edgeLum(img) {
+  const sh = 96, sw = Math.max(8, Math.round(img.naturalWidth * sh / img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0, sw, sh);
+  const d = x.getImageData(0, 0, sw, sh).data;
+  let s = 0, n = 0;
+  for (let y = 0; y < sh; y++) {
+    for (let i = 0; i < sw; i++) {
+      const t = (i + 0.5) / sw;
+      if (t > 0.055 && t < 0.945) continue;
+      const o = (y * sw + i) * 4;
+      if (d[o + 3] < 210) continue;
+      s += (0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2]) / 255;
+      n++;
+    }
+  }
+  return n > 20 ? s / n : 0.5;
+}
+
+/* ============================================================
+   단일 닫힌 원통 메시 (Seamless Elliptical Tube)
+   · 행 y 마다 θ ∈ [0, 2π) 를 한 바퀴 도는 연속 표면 — 앞판/뒷판 두 장이 아니다
+   · 단면 x = C + A·cosθ, z = ±B·(1-|cosθ|^p)^½  (p=2.6: 가운데는 평평, 옆선만 둥글게)
+     θ=0 · θ=π 에서 접선이 z 축과 나란해지고 법선이 정확히 x 축 → 모서리 없음
+   · θ=0 정점은 아예 하나만 존재(마지막 정점을 2π 로 복제하지 않음) → 이음매 정점 없음
+   · 법선은 θ 방향으로 감싸인 중앙차분 → 이음매에서도 수학적으로 동일
    ============================================================ */
 function buildVolume(spec, meta, uvs, shape) {
   const h = spec.h;
-  const w = meta.aspect * h;
-  const sp = shape.span, fw = shape.fieldW, fh = shape.fieldH;
-  const kx = shape.imgW / fw, ky = shape.imgH / fh;      /* 필드 px → 이미지 px */
-  /* 행(row) → 실루엣 좌우 끝, 그 사이 u (0..1) 로 x 를 잡는다.
-     u=0/1 이 곧 알파 외곽선 → 메시 경계가 매끄러운 실루엣이 된다 */
-  const X = (u, v) => {
-    const fy = sp.y0 + v * (sp.y1 - sp.y0);
-    const L = (() => { const c = clamp(fy, sp.y0, sp.y1); return sp.L[Math.round(c)]; })();
-    const R = (() => { const c = clamp(fy, sp.y0, sp.y1); return sp.R[Math.round(c)]; })();
-    return (L + (R - L) * u) * kx;                        /* 이미지 x px */
+  const w = meta.aspect * h;                 /* 폭 m (사진 비율) */
+  const imgW = shape.imgW, imgH = shape.imgH;
+  const kx = shape.kx, ky = shape.ky;        /* field px → image px */
+  const sx = w / imgW;                       /* image px → m */
+  const P = shape.prof;
+  const nu = Q.nu, nv = Q.nv;
+
+  const atv = (arr, v) => {
+    const fy = clamp(P.y0 + v * (P.y1 - P.y0), P.y0, P.y1);
+    const i0 = Math.floor(fy), i1 = Math.min(P.y1, i0 + 1), f = fy - i0;
+    return lerp(arr[i0], arr[i1], f);
   };
-  const Y = (v) => (sp.y0 + v * (sp.y1 - sp.y0)) * ky;
-  const P = (u, v, side) => {
-    const xi = X(u, v), yi = Y(v);
-    const d = sampleFieldS(shape.depth, xi / shape.imgW, yi / shape.imgH);
-    return [(xi / shape.imgW - 0.5) * w, (1 - yi / shape.imgH) * h, side * d];
+  /* 위·아래 끝에서 단면 두께가 0 으로 수렴 — 열린 관이 아니라 닫힌 볼륨 */
+  const endT = v => 0.10 + 0.90 * smoothstep(clamp(Math.min(v, 1 - v) / 0.045, 0, 1));
+
+  const CY = v => h * (1 - (P.y0 + v * (P.y1 - P.y0)) * ky / imgH);
+  const CX = v => (atv(P.C, v) * kx - imgW * 0.5) * sx;
+  const AA = v => atv(P.A, v) * kx * sx;
+  const BB = v => atv(P.B, v) * endT(v);
+
+  const ZP = 2.6;
+  const zOf = (c, s, b) => Math.sign(s) * b * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(c), ZP)), 0.5);
+
+  const pt = (th, v) => {
+    const c = Math.cos(th), s = Math.sin(th);
+    return [CX(v) + AA(v) * c, CY(v), zOf(c, s, BB(v))];
   };
-  const UV = (u, v) => [X(u, v) / shape.imgW * uvs[0], (1 - Y(v) / shape.imgH) * uvs[1]];
-  /* 법선은 격자 한 칸보다 넓게 잡는다 — 좁게 잡으면 행마다 법선이 꺾여 띠가 생긴다 */
-  const EU = 1.5 / Q.nu, EV = 1.5 / Q.nv;
-  const nrm = (u, v, side) => {
-    const du = sub(P(Math.min(1, u + EU), v, side), P(Math.max(0, u - EU), v, side));
-    const dv = sub(P(u, Math.min(1, v + EV), side), P(u, Math.max(0, v - EV), side));
-    const n = norm(cross(dv, du));            /* 평면이면 +z */
-    return [n[0] * side, n[1] * side, n[2] * side];
+  const uvOf = (th, v) => {
+    const px = atv(P.C, v) * kx + atv(P.A, v) * kx * Math.cos(th);
+    const py = (P.y0 + v * (P.y1 - P.y0)) * ky;
+    return [(px / imgW) * uvs[0], (1 - py / imgH) * uvs[1]];
   };
-  const shadeAt = (u, v) => 0.955 + 0.045 * sampleField(shape.edge, X(u, v) / shape.imgW, Y(v) / shape.imgH);
-  function sheet(side) {
-    const nu = Q.nu, nv = Q.nv, col = nu + 1, n = col * (nv + 1);
-    const pos = new Float32Array(n * 3), no = new Float32Array(n * 3), ta = new Float32Array(n * 3);
-    const uv = new Float32Array(n * 2), shd = new Float32Array(n);
-    let k = 0;
-    for (let j = 0; j <= nv; j++) {
-      const v = j / nv;
-      for (let i = 0; i <= nu; i++) {
-        const u = i / nu;
-        const p = P(u, v, side);
-        const nn = nrm(u, v, side);
-        const t = norm(sub(P(Math.min(1, u + 0.01), v, side), P(Math.max(0, u - 0.01), v, side)));
-        const o3 = k * 3, o2 = k * 2;
-        pos[o3] = p[0]; pos[o3 + 1] = p[1]; pos[o3 + 2] = p[2];
-        no[o3] = nn[0]; no[o3 + 1] = nn[1]; no[o3 + 2] = nn[2];
-        ta[o3] = t[0]; ta[o3 + 1] = t[1]; ta[o3 + 2] = t[2];
-        const uvt = UV(u, v);
-        uv[o2] = uvt[0]; uv[o2 + 1] = uvt[1];
-        shd[k] = shadeAt(u, v);
-        k++;
-      }
+
+  const EN = 0.65 / nu, EV = 0.55 / nv;
+  const nrm = (th, v) => {
+    const dv = sub(pt(th, Math.min(1, v + EV)), pt(th, Math.max(0, v - EV)));
+    const dt = sub(pt(th + EN, v), pt(th - EN, v));
+    let n = cross(dv, dt);
+    const l = Math.hypot(n[0], n[1], n[2]);
+    return l > 1e-9 ? [n[0] / l, n[1] / l, n[2] / l] : [0, 1, 0];
+  };
+  /* 바깥 방향 부호는 한 번만 판정해 전체에 같은 부호를 쓴다 (정점마다 뒤집으면 셰이딩이 끊긴다) */
+  const sgn = nrm(PI * 0.5, 0.5)[2] >= 0 ? 1 : -1;
+
+  const count = nu * (nv + 1);
+  const pos = new Float32Array(count * 3), nrmA = new Float32Array(count * 3);
+  const tan = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+  const shd = new Float32Array(count), sid = new Float32Array(count);
+  let k = 0, dmax = 0;
+  for (let j = 0; j <= nv; j++) {
+    const v = j / nv;
+    const bv = BB(v);
+    if (bv > dmax) dmax = bv;
+    for (let i = 0; i < nu; i++) {
+      const th = (i / nu) * TAU;
+      const c = Math.cos(th), s = Math.sin(th);
+      const p = pt(th, v);
+      const n = nrm(th, v);
+      const t = norm(sub(pt(th + 0.004, v), pt(th - 0.004, v)));
+      const o3 = k * 3, o2 = k * 2;
+      pos[o3] = p[0]; pos[o3 + 1] = p[1]; pos[o3 + 2] = p[2];
+      nrmA[o3] = n[0] * sgn; nrmA[o3 + 1] = n[1] * sgn; nrmA[o3 + 2] = n[2] * sgn;
+      tan[o3] = t[0]; tan[o3 + 1] = t[1]; tan[o3 + 2] = t[2];
+      const tuv = uvOf(th, v);
+      uv[o2] = tuv[0]; uv[o2 + 1] = tuv[1];
+      /* 옆선(|sinθ|→1)만 아주 살짝 어둡게 — 실루엣이 배경에서 떨어지도록 */
+      shd[k] = 1 - 0.055 * smoothstep(clamp((Math.abs(s) - 0.30) / 0.70, 0, 1));
+      sid[k] = s;
+      k++;
     }
-    const idx = new Uint16Array(nu * nv * 6);
-    let q = 0;
-    for (let j = 0; j < nv; j++) {
-      for (let i = 0; i < nu; i++) {
-        const a = j * col + i, b = a + 1, c = a + col, d = c + 1;
-        if (side > 0) { idx[q++] = a; idx[q++] = b; idx[q++] = c; idx[q++] = b; idx[q++] = d; idx[q++] = c; }
-        else { idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; }
-      }
+  }
+  const idx = new Uint16Array(nu * nv * 6);
+  let q = 0;
+  for (let j = 0; j < nv; j++) {
+    for (let i = 0; i < nu; i++) {
+      const i1 = (i + 1) % nu;
+      const a = j * nu + i, b = j * nu + i1, c2 = (j + 1) * nu + i, d = (j + 1) * nu + i1;
+      idx[q++] = a; idx[q++] = b; idx[q++] = c2;
+      idx[q++] = b; idx[q++] = d; idx[q++] = c2;
     }
-    return { pos, nrm: no, tan: ta, uv, shade: shd, idx };
   }
 
-  return {
-    h, w, P,
-    front: sheet(1),
-    back: sheet(-1),
-    surf: {
-      h,
-      point: (u, vh) => P(clamp(u, 0, 1), 1 - clamp(vh, 0, 1), 1),
-      normal: (u, vh) => nrm(clamp(u, 0, 1), 1 - clamp(vh, 0, 1), 1)
+  const surf = {
+    h,
+    point: (u, vh) => {
+      const v = 1 - clamp(vh, 0, 1);
+      const c = clamp(u * 2 - 1, -1, 1);
+      const s = Math.sqrt(Math.max(0, 1 - c * c));
+      return [CX(v) + AA(v) * c, CY(v), zOf(c, s, BB(v))];
+    },
+    normal: (u, vh) => {
+      const v = 1 - clamp(vh, 0, 1);
+      const th = Math.acos(clamp(u * 2 - 1, -1, 1));
+      const n = nrm(th, v);
+      return [n[0] * sgn, n[1] * sgn, n[2] * sgn];
     }
+  };
+
+  return {
+    h, w,
+    tube: { pos, nrm: nrmA, tan, uv, shade: shd, side: sid, idx, nu, nv },
+    surf, depthMax: dmax
   };
 }
 
@@ -1879,13 +1857,13 @@ function mergeMesh(list) {
    행거 (금속) — 옷걸이 고리 + 바
    ============================================================ */
 function hangerMesh(h) {
-  const railY = h + 0.075, R = 0.026;
+  const railY = h + 0.075, Rr = 0.026;
   const hook = [[0, railY - 0.092, 0], [0, railY - 0.064, 0.006], [0, railY - 0.036, 0.015], [0, railY - 0.014, 0.022]];
   for (let i = 0; i <= 10; i++) {
     const a = (-8 + 196 * i / 10) * PI / 180;
-    hook.push([0, railY + R * Math.sin(a), R * Math.cos(a)]);
+    hook.push([0, railY + Rr * Math.sin(a), Rr * Math.cos(a)]);
   }
-  hook.push([0, railY - 0.03, -R - 0.004]);
+  hook.push([0, railY - 0.03, -Rr - 0.004]);
   const yb = railY - 0.185;
   const bar = [
     [0, railY - 0.092, 0], [0.055, railY - 0.120, 0.002], [0.150, railY - 0.166, 0.002],
@@ -1897,7 +1875,7 @@ function hangerMesh(h) {
 }
 
 /* ============================================================
-   BUILD — 앞/뒤 사진 로드 후 메시 생성
+   BUILD — 앞/뒤 사진 로드 후 원통 메시 생성
    ============================================================ */
 const BUILT = GARMENTS.map(g => ({
   spec: g, h: g.h, parts: [], hanger: hangerMesh(g.h), surf: null, ready: false, w: 0,
@@ -1911,42 +1889,32 @@ function buildInto(built, imgF, imgB) {
   const meta = PHOTO_META[spec.tex];
   const aspect = imgF.naturalWidth / imgF.naturalHeight;
   const af = alphaField(imgF, Q.fieldH);
-  /* chamfer 거리장은 정수 px 계단이 있어 그대로 쓰면 외곽이 점선처럼 깨진다 */
-  const E1 = Math.max(2, Math.round(Q.fieldH * 0.011));      /* 메시 경계를 알파 안쪽으로 */
+  /* 메시 경계를 알파 안쪽으로 살짝 — 페더 픽셀에서 깎이지 않게 */
+  const E1 = Math.max(2, Math.round(Q.fieldH * 0.011));
   const span = spanField(af, E1);
-  const distS = blurField(chamferInside(af), 1);
-  /* 메시 경계(=스팬)에서 거리 0 → 두께가 정확히 0 이 되어 앞뒤 셸이 닫힌다 */
-  const dist = { w: distS.w, h: distS.h, d: new Float32Array(distS.d.length) };
-  for (let i = 0; i < dist.d.length; i++) dist.d[i] = Math.max(0, distS.d[i] - E1);
-  const depth = depthField(af, dist, aspect * spec.h);
-  const ePx = Math.max(2.0, 0.018 / ((aspect * spec.h) / af.w));
-  const edge = new Float32Array(dist.w * dist.h);
-  let dmax = 0;
-  for (let i = 0; i < edge.length; i++) {
-    edge[i] = smoothstep(clamp(dist.d[i] / ePx, 0, 1));
-    if (depth.d[i] > dmax) dmax = depth.d[i];
-  }
-  const shape = { depth, edge: { w: dist.w, h: dist.h, d: edge }, span,
-                  fieldW: af.w, fieldH: af.h, imgW: imgF.naturalWidth, imgH: imgF.naturalHeight };
+  const kx = imgF.naturalWidth / af.w, ky = imgF.naturalHeight / af.h;
+  const prof = rowProfile(span, aspect * spec.h);
   const pot = n => { let p = 1; while (p < n) p *= 2; return p; };
   const uvs = [imgF.naturalWidth / pot(imgF.naturalWidth), imgF.naturalHeight / pot(imgF.naturalHeight)];
+  const shape = { prof, kx, ky, imgW: imgF.naturalWidth, imgH: imgF.naturalHeight };
   const vol = buildVolume(spec, { aspect }, uvs, shape);
+
   const fabric = spec.fabric;
-  const main = {
-    kind: 'photo', role: 'main',
-    rough: fabric.rough, spec: fabric.spec, sheen: fabric.sheen, amb: fabric.amb
-  };
-  const front = vol.front, back = vol.back;
-  front.tex = imgF; front.lumref = meta.lumref; front.back = false; front.cut = 0.34;
-  back.tex = imgB; back.lumref = meta.lumref; back.back = true; back.cut = 0.34;
-  /* 뒷면을 먼저, 앞면을 나중에 — 두 셸이 같은 깊이로 만나는 외곽에서 앞면이 이기도록 */
-  built.parts = [
-    { mesh: back, mat: Object.assign({}, main, { back: true }) },
-    { mesh: front, mat: main }
-  ];
+  const main = { kind: 'photo', role: 'main', rough: fabric.rough, spec: fabric.spec, sheen: fabric.sheen, amb: fabric.amb };
+
+  const tube = vol.tube;
+  tube.tex = imgF;
+  tube.texBack = imgB;
+  tube.lumref = meta.lumref;
+  tube.cut = 0.34;
+  tube.back = false;
+  tube.blend = 0.35;                                     /* 옆선 크로스페이드 폭 (|sinθ|) */
+  tube.backGain = clamp(edgeLum(imgF) / Math.max(0.06, edgeLum(imgB)), 0.5, 2.0);
+
+  built.parts = [{ mesh: tube, mat: main }];
   built.surf = vol.surf;
   built.w = vol.w;
-  built.depthMax = dmax;
+  built.depthMax = vol.depthMax;
   built.ready = true;
 }
 
